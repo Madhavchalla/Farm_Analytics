@@ -165,9 +165,9 @@ export function HarvestModal({
       role="dialog"
       aria-modal="true"
       aria-label={initialData ? 'Edit Harvest Entry' : 'Add Harvest Entry'}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-3 sm:p-5 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-5 overflow-y-auto"
     >
-      <div className="w-full max-w-xl rounded-3xl bg-white border border-[#E5E2D9] shadow-2xl overflow-hidden my-auto">
+      <div className="w-full max-w-xl rounded-t-3xl sm:rounded-3xl bg-white border border-[#E5E2D9] shadow-2xl overflow-hidden sm:my-auto max-h-[92dvh] flex flex-col">
         <div className="px-6 py-4 bg-[#1B5E20] text-white flex items-center justify-between">
           <div>
             <h2 className="font-display text-lg font-bold">
@@ -535,9 +535,9 @@ export function PlotModal({ isOpen, onClose, onSubmit, initialData = null }) {
       role="dialog"
       aria-modal="true"
       aria-label={initialData ? 'Edit Land Plot' : 'Register Land Plot'}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-3 sm:p-5 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-5 overflow-y-auto"
     >
-      <div className="w-full max-w-lg rounded-3xl bg-white border border-[#E5E2D9] shadow-2xl overflow-hidden my-auto">
+      <div className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-white border border-[#E5E2D9] shadow-2xl overflow-hidden sm:my-auto max-h-[92dvh] overflow-y-auto">
         <div className="px-6 py-4 bg-[#1B5E20] text-white flex items-center justify-between">
           <div>
             <h2 className="font-display text-lg font-bold">
@@ -739,9 +739,9 @@ export function DeleteConfirmModal({
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 backdrop-blur-xs p-4"
+      className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/55 backdrop-blur-xs p-0 sm:p-4"
     >
-      <div className="w-full max-w-md rounded-3xl bg-white border border-[#E5E2D9] shadow-2xl overflow-hidden">
+      <div className="w-full max-w-md rounded-t-3xl sm:rounded-3xl bg-white border border-[#E5E2D9] shadow-2xl overflow-hidden max-h-[92dvh] overflow-y-auto">
         <div className="px-6 py-4 bg-red-700 text-white flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <AlertTriangle className="w-5 h-5 shrink-0" />

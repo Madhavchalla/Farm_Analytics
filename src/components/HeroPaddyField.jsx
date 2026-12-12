@@ -409,72 +409,72 @@ export default function HeroPaddyField({
             <div
               role="group"
               aria-label="Season Atmosphere Switcher"
-              className="inline-flex p-1 rounded-2xl bg-black/35 border border-white/20 backdrop-blur-md"
+              className="grid grid-cols-3 sm:inline-flex p-1 rounded-2xl bg-black/35 border border-white/20 backdrop-blur-md"
             >
               <button
                 type="button"
                 onClick={() => onSeasonChange('All')}
-                className={`min-h-[48px] px-3.5 rounded-xl text-sm font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
+                className={`min-h-[48px] px-3 sm:px-3.5 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                   seasonFilter === 'All'
                     ? 'bg-white text-[#1B5E20] shadow-sm'
                     : 'text-white/90 hover:bg-white/10'
                 }`}
               >
-                <Layers className="w-4 h-4" />
+                <Layers className="w-4 h-4 shrink-0" />
                 All
               </button>
               <button
                 type="button"
                 onClick={() => onSeasonChange('Sarva')}
-                className={`min-h-[48px] px-3.5 rounded-xl text-sm font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
+                className={`min-h-[48px] px-3 sm:px-3.5 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                   seasonFilter === 'Sarva'
                     ? 'bg-emerald-500 text-white shadow-sm'
                     : 'text-white/90 hover:bg-white/10'
                 }`}
               >
-                <CloudRain className="w-4 h-4" />
+                <CloudRain className="w-4 h-4 shrink-0" />
                 Sarva
               </button>
               <button
                 type="button"
                 onClick={() => onSeasonChange('Dalva')}
-                className={`min-h-[48px] px-3.5 rounded-xl text-sm font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
+                className={`min-h-[48px] px-3 sm:px-3.5 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                   seasonFilter === 'Dalva'
                     ? 'bg-amber-500 text-slate-950 shadow-sm'
                     : 'text-white/90 hover:bg-white/10'
                 }`}
               >
-                <Sun className="w-4 h-4" />
+                <Sun className="w-4 h-4 shrink-0" />
                 Dalva
               </button>
             </div>
 
             {/* Primary Field-Ready CTA Buttons */}
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={onOpenAddPlot}
-                className="min-h-[48px] px-4 rounded-xl bg-white/15 hover:bg-white/25 border border-white/30 text-white font-semibold text-sm transition-colors cursor-pointer"
+                className="flex-1 sm:flex-initial min-h-[48px] px-3.5 sm:px-4 rounded-xl bg-white/15 hover:bg-white/25 border border-white/30 text-white font-semibold text-xs sm:text-sm transition-colors cursor-pointer whitespace-nowrap"
               >
                 + Add Plot
               </button>
               <button
                 type="button"
                 onClick={onOpenAddHarvest}
-                className="min-h-[48px] px-5 rounded-xl bg-[#F59E0B] hover:bg-[#D97706] text-slate-950 font-bold text-sm shadow-lg shadow-amber-950/30 transition-all flex items-center gap-2 cursor-pointer"
+                className="flex-[2] sm:flex-initial min-h-[48px] px-4 sm:px-5 rounded-xl bg-[#F59E0B] hover:bg-[#D97706] text-slate-950 font-bold text-xs sm:text-sm shadow-lg shadow-amber-950/30 transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
-                <Plus className="w-5 h-5 stroke-[2.5]" />
-                Add Harvest Entry
+                <Plus className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2.5]" />
+                Add Harvest
               </button>
               {onLogout && (
                 <button
                   type="button"
                   onClick={onLogout}
                   title={username ? `Signed in as ${username} — Click to logout` : 'Logout'}
-                  className="min-h-[48px] px-3.5 rounded-xl bg-black/30 hover:bg-black/45 border border-white/25 text-white text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[48px] px-3.5 rounded-xl bg-black/30 hover:bg-black/45 border border-white/25 text-white text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <LogOut className="w-4 h-4" />
-                  Logout
+                  <span className="hidden sm:inline">Logout</span>
                 </button>
               )}
             </div>

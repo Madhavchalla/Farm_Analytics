@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { Calendar, Database, Filter, History, MapPin, Sparkles } from 'lucide-react';
+import { Calendar, ChevronDown, Database, Filter, History, MapPin, Plus, SlidersHorizontal, Sparkles } from 'lucide-react';
 import HeroPaddyField from './components/HeroPaddyField';
 import KpiStrip from './components/KpiStrip';
 import TotalYieldShowcase from './components/TotalYieldShowcase';
@@ -39,6 +39,9 @@ export default function App() {
   const [celebrationEvent, setCelebrationEvent] = useState(null);
   const [historyOpenSignal, setHistoryOpenSignal] = useState(0);
   const [deleteTarget, setDeleteTarget] = useState(null); // { type: 'harvest'|'plot', item, title, description }
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+
+  const filterSectionRef = useRef(null);
 
   const mainRef = useRef(null);
   const hasAnimatedRef = useRef(false);
@@ -311,9 +314,15 @@ export default function App() {
     return <LoginScreen onLogin={handleLogin} />;
   }
 
+  const activeFilterCount =
+    (yearFilter !== 'All' ? 1 : 0) +
+    (seasonFilter !== 'All' ? 1 : 0) +
+    (plotFilter !== 'All' ? 1 : 0) +
+    (cropFilter !== 'All' ? 1 : 0);
+
   return (
     <div className="min-h-screen bg-[#F8F7F2] text-[#1F2937]">
-      <div ref={mainRef} className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-6">
+      <div ref={mainRef} className="max-w-[1400px] mx-auto px-3.5 sm:px-6 lg:px-8 pt-4 sm:py-7 pb-28 md:pb-8 space-y-5 sm:space-y-6">
         {/* Hero Banner + Season Atmosphere Switcher */}
         <HeroPaddyField
           seasonFilter={seasonFilter}
@@ -355,25 +364,41 @@ export default function App() {
 
         {/* Global Filter Bar */}
         <section
+          ref={filterSectionRef}
           aria-label="Global Dashboard Filters"
-          className="no-print rounded-2xl bg-white border border-[#E5E2D9] p-4 shadow-sm space-y-3"
+          className="no-print rounded-2xl bg-white border border-[#E5E2D9] p-3.5 sm:p-4 shadow-sm space-y-3"
         >
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <div className="flex items-center gap-2 text-sm font-bold text-[#1F2937]">
-              <Filter className="w-4 h-4 text-[#1B5E20]" />
-              <span>Filter Analytics</span>
-              <span className="ml-1 inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#F8F7F2] border border-[#E5E2D9] text-[#4B5563]">
-                <Database className="w-3 h-3 text-[#2E7D32]" />
-                SQLite Synced
-              </span>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-sm font-bold text-[#1F2937]">
+                <Filter className="w-4 h-4 text-[#1B5E20]" />
+                <span>Filter Analytics</span>
+                <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#F8F7F2] border border-[#E5E2D9] text-[#4B5563]">
+                  <Database className="w-3 h-3 text-[#2E7D32]" />
+                  SQLite Synced
+                </span>
+              </div>
+
+              {/* Mobile Filter Accordion Trigger */}
+              <button
+                type="button"
+                onClick={() => setMobileFiltersOpen((v) => !v)}
+                className="sm:hidden min-h-[44px] px-3 rounded-xl bg-[#F8F7F2] border border-[#D8D3C4] text-xs font-bold text-[#1F2937] flex items-center gap-1.5 cursor-pointer"
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5 text-[#1B5E20]" />
+                Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
+                <ChevronDown
+                  className={`w-3.5 h-3.5 transition-transform ${mobileFiltersOpen ? 'rotate-180' : ''}`}
+                />
+              </button>
             </div>
 
             {/* Quick History Drawer Trigger + Actual Plot Yield vs Per-Acre Toggle */}
-            <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+            <div className="flex flex-wrap items-center gap-2 self-stretch sm:self-auto">
               <button
                 type="button"
                 onClick={() => setHistoryOpenSignal((n) => n + 1)}
-                className="min-h-[48px] px-4 rounded-xl bg-[#1B5E20] hover:bg-[#2E7D32] text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+                className="hidden sm:flex min-h-[48px] px-4 rounded-xl bg-[#1B5E20] hover:bg-[#2E7D32] text-white text-xs font-bold items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
               >
                 <History className="w-4 h-4" />
                 History ({filteredHarvests.length})
@@ -382,12 +407,12 @@ export default function App() {
               <div
                 role="group"
                 aria-label="Yield Measurement Mode"
-                className="inline-flex p-1 rounded-xl bg-[#F8F7F2] border border-[#D8D3C4]"
+                className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto p-1 rounded-xl bg-[#F8F7F2] border border-[#D8D3C4]"
               >
                 <button
                   type="button"
                   onClick={() => setMetricMode('actual')}
-                  className={`min-h-[40px] px-3.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${metricMode === 'actual'
+                  className={`min-h-[42px] px-3 sm:px-3.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${metricMode === 'actual'
                     ? 'bg-[#1B5E20] text-white shadow-xs'
                     : 'text-[#4B5563] hover:text-[#1F2937]'
                     }`}
@@ -397,7 +422,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setMetricMode('perAcre')}
-                  className={`min-h-[40px] px-3.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${metricMode === 'perAcre'
+                  className={`min-h-[42px] px-3 sm:px-3.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${metricMode === 'perAcre'
                     ? 'bg-[#D97706] text-white shadow-xs'
                     : 'text-[#4B5563] hover:text-[#1F2937]'
                     }`}
@@ -408,7 +433,11 @@ export default function App() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          <div
+            className={`${
+              mobileFiltersOpen ? 'grid' : 'hidden sm:grid'
+            } grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3`}
+          >
             {/* Year Filter */}
             <div className="relative">
               <Calendar className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -582,6 +611,59 @@ export default function App() {
         event={celebrationEvent}
         onDone={() => setCelebrationEvent(null)}
       />
+
+      {/* Sticky Thumb-Zone Action Dock for Mobile Field Use */}
+      <nav
+        aria-label="Mobile Quick Actions"
+        className="no-print md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#E5E2D9] px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] shadow-[0_-6px_24px_rgba(0,0,0,0.08)]"
+      >
+        <div className="grid grid-cols-4 gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setMobileFiltersOpen(true);
+              filterSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }}
+            className="min-h-[48px] rounded-xl bg-[#F8F7F2] active:bg-[#EFECE3] border border-[#E5E2D9] text-[#1F2937] flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold cursor-pointer"
+          >
+            <SlidersHorizontal className="w-4 h-4 text-[#1B5E20]" />
+            <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setHistoryOpenSignal((n) => n + 1)}
+            className="min-h-[48px] rounded-xl bg-[#F8F7F2] active:bg-[#EFECE3] border border-[#E5E2D9] text-[#1F2937] flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold cursor-pointer"
+          >
+            <History className="w-4 h-4 text-[#1B5E20]" />
+            <span>History ({filteredHarvests.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setEditingPlot(null);
+              setPlotModalOpen(true);
+            }}
+            className="min-h-[48px] rounded-xl bg-[#E8F5E9] active:bg-[#C8E6C9] border border-[#A5D6A7] text-[#1B5E20] flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold cursor-pointer"
+          >
+            <MapPin className="w-4 h-4" />
+            <span>+ Plot</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setEditingHarvest(null);
+              setHarvestModalOpen(true);
+            }}
+            className="min-h-[48px] rounded-xl bg-[#F59E0B] active:bg-[#D97706] text-slate-950 flex flex-col items-center justify-center gap-0.5 text-[11px] font-extrabold shadow-xs cursor-pointer"
+          >
+            <Plus className="w-4 h-4 stroke-[2.5]" />
+            <span>+ Harvest</span>
+          </button>
+        </div>
+      </nav>
     </div>
   );
 }

@@ -19,6 +19,22 @@ body {
   background-color: var(--color-soil-bg);
   color: var(--color-charcoal);
   font-family: var(--font-sans);
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+select,
+input,
+a {
+  touch-action: manipulation;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 .font-display {

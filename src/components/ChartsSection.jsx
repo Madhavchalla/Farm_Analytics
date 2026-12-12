@@ -331,7 +331,7 @@ export default function ChartsSection({ cropGroups, plots, metricMode = 'actual'
   return (
     <section aria-label="Yield Analytics Charts" className="space-y-4">
       {cropGroups.length > 1 && (
-        <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white border border-[#E5E2D9] px-4 py-3 shadow-xs">
+        <div className="no-print flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 rounded-2xl bg-white border border-[#E5E2D9] px-4 py-3 shadow-xs">
           <span className="text-xs font-bold uppercase tracking-wider text-[#4B5563]">
             Independent Crop Charts:
           </span>
@@ -343,7 +343,7 @@ export default function ChartsSection({ cropGroups, plots, metricMode = 'actual'
                 role="tab"
                 aria-selected={activeGroup?.cropGroup === g.cropGroup}
                 onClick={() => setSelectedCropKey(g.cropGroup)}
-                className={`min-h-[44px] px-4 rounded-xl text-sm font-bold transition-all cursor-pointer ${activeGroup?.cropGroup === g.cropGroup
+                className={`flex-1 sm:flex-initial min-h-[44px] px-3.5 sm:px-4 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap ${activeGroup?.cropGroup === g.cropGroup
                   ? 'bg-[#1B5E20] text-white shadow-sm'
                   : 'bg-[#F8F7F2] text-[#4B5563] border border-[#D8D3C4] hover:bg-[#EFECE3]'
                   }`}
@@ -377,14 +377,21 @@ export default function ChartsSection({ cropGroups, plots, metricMode = 'actual'
             </span>
           </div>
 
-          <div className="h-72 sm:h-80">
-            {groupedBar.labels.length > 0 ? (
-              <Bar data={groupedBar} options={barOptions} />
-            ) : (
-              <div className="h-full flex items-center justify-center text-sm text-[#6B7280]">
-                No harvest logs match the active filters.
-              </div>
-            )}
+          <div className="overflow-x-auto ledger-scroll">
+            <div
+              className="h-64 sm:h-80"
+              style={{
+                minWidth: groupedBar.labels.length > 5 ? `${groupedBar.labels.length * 74}px` : '100%',
+              }}
+            >
+              {groupedBar.labels.length > 0 ? (
+                <Bar data={groupedBar} options={barOptions} />
+              ) : (
+                <div className="h-full flex items-center justify-center text-sm text-[#6B7280]">
+                  No harvest logs match the active filters.
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
@@ -403,7 +410,7 @@ export default function ChartsSection({ cropGroups, plots, metricMode = 'actual'
             </div>
           </div>
 
-          <div className="h-72 sm:h-80">
+          <div className="h-64 sm:h-80">
             {trendData.labels.length > 0 ? (
               <Line data={trendData} options={lineOptions} />
             ) : (

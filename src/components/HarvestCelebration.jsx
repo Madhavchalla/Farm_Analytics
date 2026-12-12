@@ -54,10 +54,10 @@ export default function HarvestCelebration({ event, onDone }) {
   if (!event) return null;
 
   return (
-    <div className="fixed bottom-5 right-5 z-50 no-print pointer-events-none">
+    <div className="fixed bottom-24 md:bottom-5 right-3 sm:right-5 left-3 sm:left-auto z-50 no-print pointer-events-none flex justify-end">
       <div
         ref={containerRef}
-        className="pointer-events-auto flex items-center gap-4 rounded-2xl bg-white border-2 border-[#F59E0B] shadow-2xl px-5 py-4 max-w-sm"
+        className="pointer-events-auto flex items-center gap-4 rounded-2xl bg-white border-2 border-[#F59E0B] shadow-2xl px-4 sm:px-5 py-3.5 sm:py-4 w-full sm:w-auto sm:max-w-sm"
       >
         <div className="relative w-16 h-16 shrink-0 flex items-center justify-center">
           <svg viewBox="0 0 80 80" className="w-16 h-16 overflow-visible">
