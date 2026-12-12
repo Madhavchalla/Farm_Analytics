@@ -27,6 +27,7 @@ export function HarvestModal({
     season: 'Sarva',
     cropVariety: 'Paddy - BPT 5204',
     customCrop: '',
+    paddyCondition: 'Raw Paddy',
     yieldAmount: '',
     yieldUnit: 'Bags (75kg)',
     inputCost: '',
@@ -47,6 +48,7 @@ export function HarvestModal({
         season: initialData.season,
         cropVariety: isKnown ? initialData.cropVariety : 'Other',
         customCrop: isKnown ? '' : initialData.cropVariety,
+        paddyCondition: initialData.paddyCondition || 'Raw Paddy',
         yieldAmount: String(initialData.yieldAmount),
         yieldUnit: initialData.yieldUnit,
         inputCost: String(initialData.inputCost),
@@ -60,6 +62,7 @@ export function HarvestModal({
         season: 'Sarva',
         cropVariety: 'Paddy - BPT 5204',
         customCrop: '',
+        paddyCondition: 'Raw Paddy',
         yieldAmount: '',
         yieldUnit: 'Bags (75kg)',
         inputCost: '',
@@ -119,6 +122,7 @@ export function HarvestModal({
           year: Number(form.year),
           season: form.season,
           cropVariety: crop,
+          paddyCondition: form.paddyCondition,
           yieldAmount: Number(form.yieldAmount),
           yieldUnit: form.yieldUnit,
           inputCost: Number(form.inputCost) || 0,
@@ -273,6 +277,31 @@ export function HarvestModal({
                 required
               />
             )}
+          </div>
+
+          {/* Paddy Condition: Raw Paddy or Wet Paddy */}
+          <div>
+            <label className="block text-xs font-bold uppercase tracking-wide text-[#4B5563] mb-1.5">
+              Paddy Moisture / Condition
+            </label>
+            <div className="grid grid-cols-2 gap-3">
+              {['Raw Paddy', 'Wet Paddy'].map((cond) => (
+                <button
+                  key={cond}
+                  type="button"
+                  onClick={() => setForm({ ...form, paddyCondition: cond })}
+                  className={`min-h-[48px] px-4 rounded-xl border text-sm font-bold transition-all cursor-pointer ${
+                    form.paddyCondition === cond
+                      ? cond === 'Raw Paddy'
+                        ? 'bg-[#D97706] text-white border-[#D97706] shadow-sm'
+                        : 'bg-sky-700 text-white border-sky-700 shadow-sm'
+                      : 'bg-[#F8F7F2] text-[#4B5563] border-[#D8D3C4] hover:bg-[#EFECE3]'
+                  }`}
+                >
+                  {cond}
+                </button>
+              ))}
+            </div>
           </div>
 
           {/* Yield & Unit */}

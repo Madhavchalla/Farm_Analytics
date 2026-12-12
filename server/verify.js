@@ -60,6 +60,7 @@ try {
     year: 2026,
     season: 'Sarva',
     cropVariety: 'Paddy - BPT 5204',
+    paddyCondition: 'Wet Paddy',
     yieldAmount: 27.6,
     yieldUnit: 'Bags (75kg)',
     inputCost: 0,
@@ -73,6 +74,7 @@ try {
   });
   assert.equal(createdHarvest.status, 201);
   assert.equal(createdHarvest.data.plotName, 'Edulamaddali');
+  assert.equal(createdHarvest.data.paddyCondition, 'Wet Paddy');
 
   const dupHarvest = await req('/api/harvests', {
     method: 'POST',

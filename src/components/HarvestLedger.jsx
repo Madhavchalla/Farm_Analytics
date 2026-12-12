@@ -36,6 +36,7 @@ export default function HarvestLedger({
           (h) =>
             h.plotName.toLowerCase().includes(q) ||
             h.cropVariety.toLowerCase().includes(q) ||
+            (h.paddyCondition || '').toLowerCase().includes(q) ||
             h.season.toLowerCase().includes(q) ||
             String(h.year).includes(q) ||
             (h.notes || '').toLowerCase().includes(q)
@@ -214,9 +215,22 @@ export default function HarvestLedger({
                     </td>
 
                     <td className="py-3.5 px-4">
-                      <div className="font-semibold text-[#1F2937]">{row.cropVariety}</div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-semibold text-[#1F2937]">{row.cropVariety}</span>
+                        {row.paddyCondition && (
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold border ${
+                              row.paddyCondition === 'Wet Paddy'
+                                ? 'bg-sky-50 text-sky-800 border-sky-200'
+                                : 'bg-amber-50 text-amber-900 border-amber-200'
+                            }`}
+                          >
+                            {row.paddyCondition}
+                          </span>
+                        )}
+                      </div>
                       {row.notes && (
-                        <div className="text-xs text-[#6B7280] max-w-xs truncate" title={row.notes}>
+                        <div className="text-xs text-[#6B7280] max-w-xs truncate mt-0.5" title={row.notes}>
                           {row.notes}
                         </div>
                       )}

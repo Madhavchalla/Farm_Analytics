@@ -140,7 +140,7 @@ export function createApp(dbPath) {
 
   app.post('/api/harvests', (req, res) => {
     try {
-      const { plotId, year, season, cropVariety, yieldAmount, yieldUnit, inputCost, sellingPrice, notes } = req.body;
+      const { plotId, year, season, cropVariety, paddyCondition, yieldAmount, yieldUnit, inputCost, sellingPrice, notes } = req.body;
       const plot = db.prepare('SELECT * FROM plots WHERE id = ?').get(Number(plotId));
       if (!plot) {
         return res.status(400).json({ error: 'Valid plotId is required' });
@@ -151,6 +151,10 @@ export function createApp(dbPath) {
       }
       if (season !== 'Sarva' && season !== 'Dalva') {
         return res.status(400).json({ error: 'Season must be Sarva or Dalva' });
+      }
+      const condition = paddyCondition === undefined ? 'Raw Paddy' : String(paddyCondition);
+      if (condition !== '' && condition !== 'Raw Paddy' && condition !== 'Wet Paddy') {
+        return res.status(400).json({ error: 'paddyCondition must be Raw Paddy or Wet Paddy' });
       }
       if (yieldUnit !== 'Bags (75kg)' && yieldUnit !== 'Quintals') {
         return res.status(400).json({ error: 'yieldUnit must be Bags (75kg) or Quintals' });
@@ -169,13 +173,14 @@ export function createApp(dbPath) {
       }
 
       const info = db.prepare(`
-        INSERT INTO harvests (plotId, year, season, cropVariety, yieldAmount, yieldUnit, inputCost, sellingPrice, notes)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO harvests (plotId, year, season, cropVariety, paddyCondition, yieldAmount, yieldUnit, inputCost, sellingPrice, notes)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         plot.id,
         parsedYear,
         season,
         String(cropVariety).trim(),
+        condition,
         yAmt,
         yieldUnit,
         cost,
@@ -216,6 +221,7 @@ export function createApp(dbPath) {
       const year = req.body.year !== undefined ? Number(req.body.year) : existing.year;
       const season = req.body.season !== undefined ? req.body.season : existing.season;
       const cropVariety = req.body.cropVariety !== undefined ? String(req.body.cropVariety).trim() : existing.cropVariety;
+      const paddyCondition = req.body.paddyCondition !== undefined ? String(req.body.paddyCondition) : (existing.paddyCondition ?? 'Raw Paddy');
       const yieldAmount = req.body.yieldAmount !== undefined ? Number(req.body.yieldAmount) : existing.yieldAmount;
       const yieldUnit = req.body.yieldUnit !== undefined ? req.body.yieldUnit : existing.yieldUnit;
       const inputCost = req.body.inputCost !== undefined ? Number(req.body.inputCost) : existing.inputCost;
@@ -224,6 +230,9 @@ export function createApp(dbPath) {
 
       if (season !== 'Sarva' && season !== 'Dalva') {
         return res.status(400).json({ error: 'Season must be Sarva or Dalva' });
+      }
+      if (paddyCondition !== '' && paddyCondition !== 'Raw Paddy' && paddyCondition !== 'Wet Paddy') {
+        return res.status(400).json({ error: 'paddyCondition must be Raw Paddy or Wet Paddy' });
       }
       if (yieldUnit !== 'Bags (75kg)' && yieldUnit !== 'Quintals') {
         return res.status(400).json({ error: 'yieldUnit must be Bags (75kg) or Quintals' });
@@ -234,10 +243,10 @@ export function createApp(dbPath) {
 
       db.prepare(`
         UPDATE harvests
-        SET plotId = ?, year = ?, season = ?, cropVariety = ?, yieldAmount = ?, yieldUnit = ?,
+        SET plotId = ?, year = ?, season = ?, cropVariety = ?, paddyCondition = ?, yieldAmount = ?, yieldUnit = ?,
             inputCost = ?, sellingPrice = ?, notes = ?, updatedAt = datetime('now')
         WHERE id = ?
-      `).run(plotId, year, season, cropVariety, yieldAmount, yieldUnit, inputCost, sellingPrice, notes, id);
+      `).run(plotId, year, season, cropVariety, paddyCondition, yieldAmount, yieldUnit, inputCost, sellingPrice, notes, id);
 
       const updated = db.prepare(`
         SELECT h.*, COALESCE(NULLIF(p.name, ''), NULLIF(p.village, ''), 'Plot #' || p.id) AS plotName,
