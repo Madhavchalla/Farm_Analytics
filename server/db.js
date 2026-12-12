@@ -47,7 +47,7 @@ export function initDatabase(dbPath = DB_PATH) {
       year INTEGER NOT NULL,
       season TEXT NOT NULL CHECK (season IN ('Sarva', 'Dalva')),
       cropVariety TEXT NOT NULL COLLATE NOCASE,
-      paddyCondition TEXT NOT NULL DEFAULT 'Raw Paddy' CHECK (paddyCondition IN ('', 'Raw Paddy', 'Wet Paddy')),
+      paddyCondition TEXT NOT NULL DEFAULT '' CHECK (paddyCondition IN ('', 'Raw Paddy', 'Dry Paddy')),
       yieldAmount REAL NOT NULL,
       yieldUnit TEXT NOT NULL CHECK (yieldUnit IN ('Bags (75kg)', 'Quintals')),
       inputCost REAL NOT NULL DEFAULT 0,
@@ -60,11 +60,13 @@ export function initDatabase(dbPath = DB_PATH) {
     );
   `);
 
-  // Non-destructive column migration for existing databases
+  // Non-destructive column & value migrations for existing databases
   const harvestCols = db.prepare('PRAGMA table_info(harvests)').all();
   if (!harvestCols.some((c) => c.name === 'paddyCondition')) {
-    db.exec(`ALTER TABLE harvests ADD COLUMN paddyCondition TEXT NOT NULL DEFAULT 'Raw Paddy';`);
+    db.exec(`ALTER TABLE harvests ADD COLUMN paddyCondition TEXT NOT NULL DEFAULT '';`);
   }
+  db.exec(`UPDATE harvests SET paddyCondition = 'Dry Paddy' WHERE paddyCondition = 'Wet Paddy';`);
+  db.exec(`UPDATE harvests SET paddyCondition = '' WHERE LOWER(cropVariety) NOT LIKE '%paddy%' AND paddyCondition != '';`);
 
   return db;
 }

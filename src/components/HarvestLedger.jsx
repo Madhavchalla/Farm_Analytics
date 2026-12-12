@@ -50,11 +50,11 @@ export default function HarvestLedger({
       } else if (sortKey === 'plotName') {
         cmp = a.plotName.localeCompare(b.plotName);
       } else if (sortKey === 'yieldPerAcreBags') {
-        cmp = a.yieldPerAcreBags - b.yieldPerAcreBags;
+        cmp = a.yieldPerAcreQuintals - b.yieldPerAcreQuintals;
       } else if (sortKey === 'netProfit') {
         cmp = a.netProfit - b.netProfit;
       } else if (sortKey === 'yieldBags') {
-        cmp = a.yieldBags - b.yieldBags;
+        cmp = a.yieldQuintals - b.yieldQuintals;
       }
       return sortDir === 'asc' ? cmp : -cmp;
     });
@@ -220,8 +220,8 @@ export default function HarvestLedger({
                         {row.paddyCondition && (
                           <span
                             className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold border ${
-                              row.paddyCondition === 'Wet Paddy'
-                                ? 'bg-sky-50 text-sky-800 border-sky-200'
+                              row.paddyCondition === 'Dry Paddy'
+                                ? 'bg-emerald-50 text-[#1B5E20] border-emerald-200'
                                 : 'bg-amber-50 text-amber-900 border-amber-200'
                             }`}
                           >
@@ -240,20 +240,38 @@ export default function HarvestLedger({
                       <div className="font-bold text-[#1F2937]">
                         {Number(row.yieldAmount).toFixed(1)} {row.yieldUnit}
                       </div>
-                      {row.yieldUnit === 'Quintals' && (
+                      {row.isPaddy && row.yieldUnit === 'Quintals' && row.yieldBags !== null && (
                         <div className="text-xs text-[#6B7280]">
                           = {row.yieldBags.toFixed(1)} Bags (75kg)
+                        </div>
+                      )}
+                      {!row.isPaddy && (
+                        <div className="text-xs text-[#6B7280]">
+                          = {Math.round(row.yieldKg)} kg
                         </div>
                       )}
                     </td>
 
                     <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                      <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-[#E8F5E9] text-[#1B5E20] font-extrabold text-sm">
-                        {row.yieldPerAcreBags.toFixed(1)} B/Ac
-                      </span>
-                      <div className="text-[11px] text-[#6B7280] mt-0.5">
-                        {row.yieldPerAcreQuintals.toFixed(1)} Qtl/Ac
-                      </div>
+                      {row.isPaddy && row.yieldPerAcreBags !== null ? (
+                        <>
+                          <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-[#E8F5E9] text-[#1B5E20] font-extrabold text-sm">
+                            {row.yieldPerAcreBags.toFixed(1)} B/Ac
+                          </span>
+                          <div className="text-[11px] text-[#6B7280] mt-0.5">
+                            {row.yieldPerAcreQuintals.toFixed(1)} Qtl/Ac
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-[#E8F5E9] text-[#1B5E20] font-extrabold text-sm">
+                            {row.yieldPerAcreQuintals.toFixed(1)} Qtl/Ac
+                          </span>
+                          <div className="text-[11px] text-[#6B7280] mt-0.5">
+                            {Math.round(row.yieldPerAcreKg)} kg/Ac
+                          </div>
+                        </>
+                      )}
                     </td>
 
                     <td className="py-3.5 px-4 text-right whitespace-nowrap">

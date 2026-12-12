@@ -152,9 +152,11 @@ export function createApp(dbPath) {
       if (season !== 'Sarva' && season !== 'Dalva') {
         return res.status(400).json({ error: 'Season must be Sarva or Dalva' });
       }
-      const condition = paddyCondition === undefined ? 'Raw Paddy' : String(paddyCondition);
-      if (condition !== '' && condition !== 'Raw Paddy' && condition !== 'Wet Paddy') {
-        return res.status(400).json({ error: 'paddyCondition must be Raw Paddy or Wet Paddy' });
+      const isPaddy = /paddy/i.test(String(cropVariety || ''));
+      const rawCond = paddyCondition === undefined ? (isPaddy ? 'Raw Paddy' : '') : String(paddyCondition);
+      const condition = isPaddy ? rawCond : '';
+      if (condition !== '' && condition !== 'Raw Paddy' && condition !== 'Dry Paddy') {
+        return res.status(400).json({ error: 'paddyCondition must be Raw Paddy or Dry Paddy' });
       }
       if (yieldUnit !== 'Bags (75kg)' && yieldUnit !== 'Quintals') {
         return res.status(400).json({ error: 'yieldUnit must be Bags (75kg) or Quintals' });
@@ -221,7 +223,9 @@ export function createApp(dbPath) {
       const year = req.body.year !== undefined ? Number(req.body.year) : existing.year;
       const season = req.body.season !== undefined ? req.body.season : existing.season;
       const cropVariety = req.body.cropVariety !== undefined ? String(req.body.cropVariety).trim() : existing.cropVariety;
-      const paddyCondition = req.body.paddyCondition !== undefined ? String(req.body.paddyCondition) : (existing.paddyCondition ?? 'Raw Paddy');
+      const isPaddy = /paddy/i.test(String(cropVariety || ''));
+      const rawCond = req.body.paddyCondition !== undefined ? String(req.body.paddyCondition) : (existing.paddyCondition ?? (isPaddy ? 'Raw Paddy' : ''));
+      const paddyCondition = isPaddy ? rawCond : '';
       const yieldAmount = req.body.yieldAmount !== undefined ? Number(req.body.yieldAmount) : existing.yieldAmount;
       const yieldUnit = req.body.yieldUnit !== undefined ? req.body.yieldUnit : existing.yieldUnit;
       const inputCost = req.body.inputCost !== undefined ? Number(req.body.inputCost) : existing.inputCost;
@@ -231,8 +235,8 @@ export function createApp(dbPath) {
       if (season !== 'Sarva' && season !== 'Dalva') {
         return res.status(400).json({ error: 'Season must be Sarva or Dalva' });
       }
-      if (paddyCondition !== '' && paddyCondition !== 'Raw Paddy' && paddyCondition !== 'Wet Paddy') {
-        return res.status(400).json({ error: 'paddyCondition must be Raw Paddy or Wet Paddy' });
+      if (paddyCondition !== '' && paddyCondition !== 'Raw Paddy' && paddyCondition !== 'Dry Paddy') {
+        return res.status(400).json({ error: 'paddyCondition must be Raw Paddy or Dry Paddy' });
       }
       if (yieldUnit !== 'Bags (75kg)' && yieldUnit !== 'Quintals') {
         return res.status(400).json({ error: 'yieldUnit must be Bags (75kg) or Quintals' });

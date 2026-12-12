@@ -5,11 +5,12 @@ import { formatAreaDisplay, formatINR, getPlotLabel } from '../utils/analytics';
 
 export default function KpiStrip({ metrics }) {
   const {
-    avgYieldPerAcreBags,
+    displayMode,
+    avgYieldPerAcre,
     yoyGrowthPct,
     yoyLabel,
     topPlot,
-    topPlotLeadBags,
+    topPlotLead,
     sarvaAvg,
     dalvaAvg,
     seasonChampion,
@@ -30,8 +31,8 @@ export default function KpiStrip({ metrics }) {
               Total Normalized Yield
             </p>
             <h2 className="mt-2 text-3xl font-extrabold text-[#1F2937] tracking-tight">
-              <AnimatedCounter value={avgYieldPerAcreBags} decimals={1} />{' '}
-              <span className="text-sm font-semibold text-[#4B5563]">Bags/Acre</span>
+              <AnimatedCounter value={avgYieldPerAcre} decimals={1} />{' '}
+              <span className="text-sm font-semibold text-[#4B5563]">{displayMode.unitLabel}</span>
             </h2>
           </div>
           <div className="w-11 h-11 rounded-xl bg-[#E8F5E9] text-[#1B5E20] flex items-center justify-center shrink-0">
@@ -84,15 +85,15 @@ export default function KpiStrip({ metrics }) {
           <span className="font-bold text-[#1F2937]">
             {topPlot ? (
               <>
-                <AnimatedCounter value={topPlot.avgNormalizedBagsPerAcre} decimals={1} /> Bags/Ac avg
+                <AnimatedCounter value={topPlot.avgNormalizedPerAcre} decimals={1} /> {displayMode.shortUnit} avg
               </>
             ) : (
               '—'
             )}
           </span>
-          {topPlotLeadBags > 0 && (
+          {topPlotLead > 0 && (
             <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold">
-              +{topPlotLeadBags.toFixed(1)}/Ac lead
+              +{topPlotLead.toFixed(1)} {displayMode.shortUnit} lead
             </span>
           )}
         </div>
@@ -123,10 +124,10 @@ export default function KpiStrip({ metrics }) {
 
         <div className="mt-4 pt-3 border-t border-[#F1EFE7] flex items-center justify-between gap-2 text-xs">
           <span className="text-[#1B5E20] font-bold">
-            Sarva: <AnimatedCounter value={sarvaAvg} decimals={1} /> B/Ac
+            Sarva: <AnimatedCounter value={sarvaAvg} decimals={1} /> {displayMode.shortUnit}
           </span>
           <span className="text-[#D97706] font-bold">
-            Dalva: <AnimatedCounter value={dalvaAvg} decimals={1} /> B/Ac
+            Dalva: <AnimatedCounter value={dalvaAvg} decimals={1} /> {displayMode.shortUnit}
           </span>
         </div>
       </article>

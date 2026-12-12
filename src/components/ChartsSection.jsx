@@ -13,7 +13,12 @@ import {
 } from 'chart.js';
 import { Bar, Line } from 'react-chartjs-2';
 import { BarChart3, TrendingUp } from 'lucide-react';
-import { formatINR, getPlotLabel } from '../utils/analytics';
+import {
+  formatINR,
+  getNormalizedValue,
+  getPlotLabel,
+  getRawValue,
+} from '../utils/analytics';
 
 ChartJS.register(
   CategoryScale,
@@ -34,7 +39,10 @@ const PLOT_PALETTE = [
   { bg: 'rgba(101, 163, 13, 0.85)', border: '#4D7C0F' },
 ];
 
-export default function ChartsSection({ filteredHarvests, plots }) {
+export default function ChartsSection({ filteredHarvests, plots, displayMode }) {
+  const { useBags, shortUnit, chartAxisLabel, benchmark } = displayMode;
+  const rawShort = useBags ? 'Bags' : 'Qtl';
+
   // Chart 1: Grouped Bar Chart — Normalized Yield/Acre per Plot grouped by Year & Season
   const groupedBar = useMemo(() => {
     const periodKeys = [];
@@ -71,8 +79,8 @@ export default function ChartsSection({ filteredHarvests, plots }) {
           return 0;
         }
         const avgNorm =
-          matches.reduce((s, m) => s + m.yieldPerAcreBags, 0) / matches.length;
-        const totalRaw = matches.reduce((s, m) => s + m.yieldBags, 0);
+          matches.reduce((s, m) => s + getNormalizedValue(m, useBags), 0) / matches.length;
+        const totalRaw = matches.reduce((s, m) => s + getRawValue(m, useBags), 0);
         const avgProfit =
           matches.reduce((s, m) => s + m.netProfitPerAcre, 0) / matches.length;
         recordsByKey[key] = {
@@ -98,7 +106,7 @@ export default function ChartsSection({ filteredHarvests, plots }) {
     });
 
     return { labels: periodKeys, datasets };
-  }, [filteredHarvests, plots]);
+  }, [filteredHarvests, plots, useBags]);
 
   const barOptions = useMemo(
     () => ({
@@ -133,9 +141,9 @@ export default function ChartsSection({ filteredHarvests, plots }) {
               const key = ctx.label;
               const info = ctx.dataset._metaByKey?.[key];
               if (!info) return `${ctx.dataset.label}: No entry`;
-              return `${ctx.dataset.label}: ${info.avgNorm.toFixed(1)} Bags/Ac (Raw: ${info.totalRaw.toFixed(
+              return `${ctx.dataset.label}: ${info.avgNorm.toFixed(1)} ${shortUnit} (${info.variety} • Raw: ${info.totalRaw.toFixed(
                 1
-              )} Bags • Net: ${formatINR(info.avgProfit)}/Ac)`;
+              )} ${rawShort} • Net: ${formatINR(info.avgProfit)}/Ac)`;
             },
           },
         },
@@ -150,10 +158,10 @@ export default function ChartsSection({ filteredHarvests, plots }) {
         },
         y: {
           beginAtZero: true,
-          suggestedMax: 40,
+          suggestedMax: benchmark,
           title: {
             display: true,
-            text: 'Normalized Yield (75kg Bags / Acre)',
+            text: chartAxisLabel,
             color: '#4B5563',
             font: { family: 'Plus Jakarta Sans', size: 11, weight: '700' },
           },
@@ -165,7 +173,7 @@ export default function ChartsSection({ filteredHarvests, plots }) {
         },
       },
     }),
-    []
+    [shortUnit, rawShort, chartAxisLabel, benchmark]
   );
 
   // Chart 2: Multi-Year Trend Line Chart — Sarva vs Dalva trajectory
@@ -176,7 +184,7 @@ export default function ChartsSection({ filteredHarvests, plots }) {
       const rows = filteredHarvests.filter((h) => h.year === yr && h.season === season);
       if (!rows.length) return null;
       return Number(
-        (rows.reduce((s, r) => s + r.yieldPerAcreBags, 0) / rows.length).toFixed(2)
+        (rows.reduce((s, r) => s + getNormalizedValue(r, useBags), 0) / rows.length).toFixed(2)
       );
     };
 
@@ -215,7 +223,7 @@ export default function ChartsSection({ filteredHarvests, plots }) {
         },
       ],
     };
-  }, [filteredHarvests]);
+  }, [filteredHarvests, useBags]);
 
   const lineOptions = useMemo(
     () => ({
@@ -246,7 +254,7 @@ export default function ChartsSection({ filteredHarvests, plots }) {
           callbacks: {
             label(ctx) {
               if (ctx.parsed.y === null) return `${ctx.dataset.label}: No entry`;
-              return `${ctx.dataset.label}: ${ctx.parsed.y.toFixed(1)} Bags/Acre`;
+              return `${ctx.dataset.label}: ${ctx.parsed.y.toFixed(1)} ${shortUnit}`;
             },
           },
         },
@@ -260,12 +268,11 @@ export default function ChartsSection({ filteredHarvests, plots }) {
           },
         },
         y: {
-          beginAtZero: false,
-          suggestedMin: 20,
-          suggestedMax: 40,
+          beginAtZero: true,
+          suggestedMax: benchmark,
           title: {
             display: true,
-            text: 'Avg Bags / Acre',
+            text: `Avg ${shortUnit}`,
             color: '#4B5563',
             font: { family: 'Plus Jakarta Sans', size: 11, weight: '700' },
           },
@@ -277,7 +284,7 @@ export default function ChartsSection({ filteredHarvests, plots }) {
         },
       },
     }),
-    []
+    [shortUnit, benchmark]
   );
 
   return (
@@ -297,7 +304,7 @@ export default function ChartsSection({ filteredHarvests, plots }) {
             </p>
           </div>
           <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-[#F8F7F2] border border-[#E5E2D9] text-[#4B5563]">
-            75kg Bags / Acre
+            {displayMode.unitLabel}
           </span>
         </div>
 

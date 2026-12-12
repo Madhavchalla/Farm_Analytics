@@ -113,7 +113,7 @@ export default function HarvestCelebration({ event, onDone }) {
             {event.plotName} • {event.year} {event.season}
           </p>
           <p className="text-xs text-[#D97706] font-bold mt-0.5">
-            Normalized: {Number(event.yieldPerAcreBags).toFixed(1)} Bags/Acre
+            Normalized: {event.normalizedSummary}
           </p>
         </div>
       </div>

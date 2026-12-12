@@ -6,11 +6,15 @@ import gsap from 'gsap';
  * Grows upward smoothly and fills golden grain droplets proportional to Yield/Acre efficiency.
  */
 export default function PaddyGrowthMeter({
-  valueBagsPerAcre,
+  valuePerAcre,
   maxBenchmark = 40,
+  unitLabel = 'Bags / Acre',
+  shortUnit = 'B/Ac',
+  secondaryText = '',
   label = 'Yield Efficiency',
 }) {
-  const ratio = Math.max(0, Math.min(1, (Number(valueBagsPerAcre) || 0) / maxBenchmark));
+  const val = Number(valuePerAcre) || 0;
+  const ratio = Math.max(0, Math.min(1, val / maxBenchmark));
   const pct = Math.round(ratio * 100);
   const svgRef = useRef(null);
   const stemRef = useRef(null);
@@ -19,6 +23,7 @@ export default function PaddyGrowthMeter({
 
   const totalGrains = 10;
   const filledGrains = Math.round(ratio * totalGrains);
+  const midTarget = Math.round((maxBenchmark / 2) * 10) / 10;
 
   useEffect(() => {
     const ctx = gsap.context(() => {
@@ -75,17 +80,17 @@ export default function PaddyGrowthMeter({
           {label}
         </span>
         <span className="text-xs font-bold text-[#1B5E20] bg-[#E8F5E9] px-2.5 py-0.5 rounded-full border border-[#C8E6C9]">
-          {pct}% of {maxBenchmark} Bags/Ac target
+          {pct}% of {maxBenchmark} {shortUnit} target
         </span>
       </div>
 
       <div className="flex items-center gap-3">
-        {/* Vertical Growing Paddy Stalk SVG */}
+        {/* Vertical Growing Stalk SVG */}
         <svg
           viewBox="0 0 64 76"
           className="w-12 h-14 shrink-0"
           role="img"
-          aria-label={`Paddy growth meter at ${pct}% efficiency`}
+          aria-label={`Crop growth meter at ${pct}% efficiency`}
         >
           {/* Soil Mound */}
           <ellipse cx="32" cy="70" rx="22" ry="5" fill="#D6CBB5" />
@@ -133,16 +138,16 @@ export default function PaddyGrowthMeter({
           </g>
         </svg>
 
-        {/* Horizontal Paddy Panicle Progress Track */}
+        {/* Horizontal Progress Track */}
         <div className="flex-1 space-y-1.5">
-          <div className="flex items-baseline justify-between">
+          <div className="flex items-baseline justify-between gap-2">
             <span className="text-lg font-extrabold text-[#1F2937]">
-              {Number(valueBagsPerAcre || 0).toFixed(1)}{' '}
-              <span className="text-xs font-semibold text-[#4B5563]">Bags / Acre</span>
+              {val.toFixed(1)}{' '}
+              <span className="text-xs font-semibold text-[#4B5563]">{unitLabel}</span>
             </span>
-            <span className="text-xs font-medium text-[#6B7280]">
-              ({(Number(valueBagsPerAcre || 0) * 0.75).toFixed(1)} Qtl/Ac)
-            </span>
+            {secondaryText && (
+              <span className="text-xs font-medium text-[#6B7280]">({secondaryText})</span>
+            )}
           </div>
 
           <div className="relative h-3.5 w-full rounded-full bg-[#E5E2D9] overflow-hidden">
@@ -155,8 +160,8 @@ export default function PaddyGrowthMeter({
 
           <div className="flex justify-between text-[11px] font-medium text-[#6B7280]">
             <span>0</span>
-            <span>20 Bags/Ac</span>
-            <span>{maxBenchmark} Bags/Ac</span>
+            <span>{midTarget} {shortUnit}</span>
+            <span>{maxBenchmark} {shortUnit}</span>
           </div>
         </div>
       </div>

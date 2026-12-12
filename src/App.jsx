@@ -24,6 +24,7 @@ export default function App() {
   const [yearFilter, setYearFilter] = useState('All');
   const [seasonFilter, setSeasonFilter] = useState('All');
   const [plotFilter, setPlotFilter] = useState('All');
+  const [cropFilter, setCropFilter] = useState('All');
 
   // Modals & Celebration state
   const [harvestModalOpen, setHarvestModalOpen] = useState(false);
@@ -104,15 +105,21 @@ export default function App() {
     [enrichedAll]
   );
 
+  const availableCrops = useMemo(
+    () => [...new Set(enrichedAll.map((h) => h.cropVariety))].sort(),
+    [enrichedAll]
+  );
+
   const filteredHarvests = useMemo(
     () =>
       enrichedAll.filter((h) => {
         if (yearFilter !== 'All' && h.year !== Number(yearFilter)) return false;
         if (seasonFilter !== 'All' && h.season !== seasonFilter) return false;
         if (plotFilter !== 'All' && h.plotId !== Number(plotFilter)) return false;
+        if (cropFilter !== 'All' && h.cropVariety !== cropFilter) return false;
         return true;
       }),
-    [enrichedAll, yearFilter, seasonFilter, plotFilter]
+    [enrichedAll, yearFilter, seasonFilter, plotFilter, cropFilter]
   );
 
   const metrics = useMemo(
@@ -147,7 +154,10 @@ export default function App() {
         plotName: enriched.plotName,
         year: enriched.year,
         season: enriched.season,
-        yieldPerAcreBags: enriched.yieldPerAcreBags,
+        normalizedSummary:
+          enriched.isPaddy && enriched.yieldPerAcreBags !== null
+            ? `${enriched.yieldPerAcreBags.toFixed(1)} Bags/Acre`
+            : `${enriched.yieldPerAcreQuintals.toFixed(1)} Quintals/Acre`,
       });
     }
   };
@@ -198,23 +208,24 @@ export default function App() {
     if (metrics.plotStats.length < 2) return null;
     const byNorm = [...metrics.plotStats]
       .filter((s) => s.entries > 0)
-      .sort((a, b) => b.avgNormalizedBagsPerAcre - a.avgNormalizedBagsPerAcre);
+      .sort((a, b) => b.avgNormalizedPerAcre - a.avgNormalizedPerAcre);
     if (byNorm.length < 2) return null;
     const top = byNorm[0];
     const second = byNorm[1];
+    const rawUnit = metrics.displayMode.useBags ? 'raw bags' : 'raw quintals';
     if (top.plot.areaInAcres < second.plot.areaInAcres) {
       const topLabel = getPlotLabel(top.plot);
       const secondLabel = getPlotLabel(second.plot);
       return `Normalization Insight: Even though ${topLabel} (${top.plot.rawArea} ${top.plot.areaUnit} = ${top.plot.areaInAcres.toFixed(
         2
-      )} Ac) averages ${top.avgRawBags.toFixed(1)} raw bags vs ${secondLabel}'s ${second.avgRawBags.toFixed(
+      )} Ac) averages ${top.avgRaw.toFixed(1)} ${rawUnit} vs ${secondLabel}'s ${second.avgRaw.toFixed(
         1
-      )} raw bags, ${topLabel} leads per-acre productivity at ${top.avgNormalizedBagsPerAcre.toFixed(
+      )} ${rawUnit}, ${topLabel} leads per-acre productivity at ${top.avgNormalizedPerAcre.toFixed(
         1
-      )} vs ${second.avgNormalizedBagsPerAcre.toFixed(1)} Bags/Acre!`;
+      )} vs ${second.avgNormalizedPerAcre.toFixed(1)} ${metrics.displayMode.unitLabel}!`;
     }
     return null;
-  }, [metrics.plotStats]);
+  }, [metrics.plotStats, metrics.displayMode]);
 
   return (
     <div className="min-h-screen bg-[#F8F7F2] text-[#1F2937]">
@@ -270,7 +281,7 @@ export default function App() {
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 flex-1 lg:max-w-3xl">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 flex-1 lg:max-w-4xl">
             {/* Year Filter */}
             <div className="relative">
               <Calendar className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -297,9 +308,9 @@ export default function App() {
                 onChange={(e) => setSeasonFilter(e.target.value)}
                 className="w-full min-h-[48px] px-3.5 rounded-xl bg-[#F8F7F2] border border-[#D8D3C4] text-sm font-semibold text-[#1F2937] cursor-pointer"
               >
-                <option value="All">All Seasons (Sarva &amp; Dalva)</option>
-                <option value="Sarva">Sarva (Kharif / Monsoon)</option>
-                <option value="Dalva">Dalva (Rabi / Winter-Summer)</option>
+                <option value="All">All Seasons</option>
+                <option value="Sarva">Sarva (Kharif)</option>
+                <option value="Dalva">Dalva (Rabi)</option>
               </select>
             </div>
 
@@ -321,6 +332,23 @@ export default function App() {
               </select>
             </div>
 
+            {/* Crop Filter */}
+            <div>
+              <select
+                aria-label="Filter by Crop"
+                value={cropFilter}
+                onChange={(e) => setCropFilter(e.target.value)}
+                className="w-full min-h-[48px] px-3.5 rounded-xl bg-[#F8F7F2] border border-[#D8D3C4] text-sm font-semibold text-[#1F2937] cursor-pointer"
+              >
+                <option value="All">All Crops ({availableCrops.length})</option>
+                {availableCrops.map((crop) => (
+                  <option key={crop} value={crop}>
+                    {crop}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             {/* Reset Filters */}
             <div className="flex gap-2">
               <button
@@ -329,6 +357,7 @@ export default function App() {
                   setYearFilter('All');
                   setSeasonFilter('All');
                   setPlotFilter('All');
+                  setCropFilter('All');
                 }}
                 className="flex-1 min-h-[48px] px-3 rounded-xl bg-[#F8F7F2] hover:bg-[#EFECE3] border border-[#D8D3C4] text-xs font-bold text-[#1F2937] cursor-pointer"
               >
@@ -348,11 +377,16 @@ export default function App() {
             <KpiStrip metrics={metrics} />
 
             {/* Side-by-Side Interactive Charts */}
-            <ChartsSection filteredHarvests={filteredHarvests} plots={plots} />
+            <ChartsSection
+              filteredHarvests={filteredHarvests}
+              plots={plots}
+              displayMode={metrics.displayMode}
+            />
 
-            {/* Land Master Comparison Cards with SVG Paddy Growth Meters */}
+            {/* Land Master Comparison Cards with SVG Growth Meters */}
             <LandComparisonGrid
               plotStats={metrics.plotStats}
+              displayMode={metrics.displayMode}
               onAddPlot={() => {
                 setEditingPlot(null);
                 setPlotModalOpen(true);

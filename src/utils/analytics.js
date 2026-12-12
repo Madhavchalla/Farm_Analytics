@@ -1,6 +1,10 @@
 export const KG_PER_BAG = 75;
 export const QUINTAL_PER_BAG = 0.75;
 
+export function isPaddyCrop(cropVariety) {
+  return /paddy/i.test(String(cropVariety || ''));
+}
+
 export function toAcres(rawArea, areaUnit) {
   const n = Number(rawArea) || 0;
   return areaUnit === 'Cents' ? n / 100 : n;
@@ -28,10 +32,20 @@ export function getPlotLabel(plot) {
 export function enrichHarvest(harvest, plotsById) {
   const plot = plotsById[harvest.plotId];
   const areaInAcres = Number(harvest.areaInAcres ?? plot?.areaInAcres ?? 1);
-  const yieldBags = normalizeYieldToBags(harvest.yieldAmount, harvest.yieldUnit);
+  const isPaddy = isPaddyCrop(harvest.cropVariety);
+
+  // Only convert to 75kg Paddy Bags when the crop is Paddy; pulses/other crops stay in Quintals/kg
   const yieldQuintals = normalizeYieldToQuintals(harvest.yieldAmount, harvest.yieldUnit);
-  const yieldPerAcreBags = areaInAcres > 0 ? yieldBags / areaInAcres : 0;
+  const yieldKg = yieldQuintals * 100;
+  const yieldBags = isPaddy
+    ? normalizeYieldToBags(harvest.yieldAmount, harvest.yieldUnit)
+    : null;
+
   const yieldPerAcreQuintals = areaInAcres > 0 ? yieldQuintals / areaInAcres : 0;
+  const yieldPerAcreKg = areaInAcres > 0 ? yieldKg / areaInAcres : 0;
+  const yieldPerAcreBags =
+    isPaddy && areaInAcres > 0 && yieldBags !== null ? yieldBags / areaInAcres : null;
+
   const grossRevenue = Number(harvest.yieldAmount) * Number(harvest.sellingPrice);
   const inputCost = Number(harvest.inputCost);
   const netProfit = grossRevenue - inputCost;
@@ -40,6 +54,7 @@ export function enrichHarvest(harvest, plotsById) {
 
   return {
     ...harvest,
+    isPaddy,
     plotName: harvest.plotName || getPlotLabel(plot),
     plotVillage: harvest.plotVillage || plot?.village || '',
     rawArea: harvest.rawArea ?? plot?.rawArea ?? areaInAcres,
@@ -47,8 +62,10 @@ export function enrichHarvest(harvest, plotsById) {
     areaInAcres,
     yieldBags,
     yieldQuintals,
+    yieldKg,
     yieldPerAcreBags,
     yieldPerAcreQuintals,
+    yieldPerAcreKg,
     grossRevenue,
     netProfit,
     netProfitPerAcre,
@@ -56,14 +73,84 @@ export function enrichHarvest(harvest, plotsById) {
   };
 }
 
+export function resolveDisplayMode(records) {
+  if (!records || records.length === 0) {
+    return {
+      mode: 'paddy',
+      useBags: true,
+      unitLabel: 'Bags/Acre',
+      shortUnit: 'B/Ac',
+      chartAxisLabel: 'Normalized Yield (75kg Bags / Acre)',
+      benchmark: 40,
+      isMixed: false,
+    };
+  }
+
+  const allPaddy = records.every((r) => r.isPaddy);
+  const allNonPaddy = records.every((r) => !r.isPaddy);
+
+  if (allPaddy) {
+    return {
+      mode: 'paddy',
+      useBags: true,
+      unitLabel: 'Bags/Acre',
+      shortUnit: 'B/Ac',
+      chartAxisLabel: 'Normalized Yield (75kg Bags / Acre)',
+      benchmark: 40,
+      isMixed: false,
+    };
+  }
+
+  if (allNonPaddy) {
+    const peakQtl = Math.max(8, ...records.map((r) => r.yieldPerAcreQuintals || 0));
+    const benchmark = peakQtl > 10 ? Math.ceil(peakQtl / 5) * 5 : 10;
+    return {
+      mode: 'pulses',
+      useBags: false,
+      unitLabel: 'Quintals/Acre',
+      shortUnit: 'Qtl/Ac',
+      chartAxisLabel: 'Normalized Yield (Quintals / Acre)',
+      benchmark,
+      isMixed: false,
+    };
+  }
+
+  // Mixed Paddy + Pulses: use universal Quintals (100 kg) per Acre so weights are comparable
+  return {
+    mode: 'mixed',
+    useBags: false,
+    unitLabel: 'Quintals/Acre',
+    shortUnit: 'Qtl/Ac',
+    chartAxisLabel: 'Normalized Yield (Quintals / Acre — All Crops)',
+    benchmark: 30,
+    isMixed: true,
+  };
+}
+
+export function getNormalizedValue(row, useBags) {
+  if (!row) return 0;
+  return useBags && row.yieldPerAcreBags !== null
+    ? row.yieldPerAcreBags
+    : row.yieldPerAcreQuintals;
+}
+
+export function getRawValue(row, useBags) {
+  if (!row) return 0;
+  return useBags && row.yieldBags !== null ? row.yieldBags : row.yieldQuintals;
+}
+
 export function computeDashboardMetrics(filteredHarvests, allHarvests, plots) {
   const totalAcres = plots.reduce((sum, p) => sum + Number(p.areaInAcres || 0), 0);
+  const displayMode = resolveDisplayMode(filteredHarvests);
+  const { useBags } = displayMode;
+
+  const avgOf = (rows) => {
+    if (!rows.length) return 0;
+    return rows.reduce((sum, r) => sum + getNormalizedValue(r, useBags), 0) / rows.length;
+  };
 
   const count = filteredHarvests.length;
-  const avgYieldPerAcreBags =
-    count > 0
-      ? filteredHarvests.reduce((sum, h) => sum + h.yieldPerAcreBags, 0) / count
-      : 0;
+  const avgYieldPerAcre = avgOf(filteredHarvests);
 
   const totalRevenue = filteredHarvests.reduce((sum, h) => sum + h.grossRevenue, 0);
   const totalInputCost = filteredHarvests.reduce((sum, h) => sum + Number(h.inputCost || 0), 0);
@@ -73,7 +160,7 @@ export function computeDashboardMetrics(filteredHarvests, allHarvests, plots) {
       ? filteredHarvests.reduce((sum, h) => sum + h.netProfitPerAcre, 0) / count
       : 0;
 
-  // YoY growth based on the filtered (or if single year selected, compare that year vs prior year in allHarvests)
+  // YoY growth
   const yearsInFiltered = [...new Set(filteredHarvests.map((h) => h.year))].sort((a, b) => a - b);
   let yoyGrowthPct = null;
   let yoyLabel = 'vs prior year';
@@ -90,11 +177,17 @@ export function computeDashboardMetrics(filteredHarvests, allHarvests, plots) {
   } else if (yearsInFiltered.length === 1) {
     const targetYear = yearsInFiltered[0];
     const prevYear = targetYear - 1;
-    const prevRecords = allHarvests.filter((h) => h.year === prevYear);
-    if (prevRecords.length > 0) {
-      const prevAvg = avgOf(prevRecords);
+    // Compare same crop mix where possible
+    const sameCropPrev = allHarvests.filter(
+      (h) =>
+        h.year === prevYear &&
+        (displayMode.mode !== 'pulses' ? true : !h.isPaddy) &&
+        (displayMode.mode !== 'paddy' ? true : h.isPaddy)
+    );
+    if (sameCropPrev.length > 0) {
+      const prevAvg = avgOf(sameCropPrev);
       if (prevAvg > 0) {
-        yoyGrowthPct = ((avgYieldPerAcreBags - prevAvg) / prevAvg) * 100;
+        yoyGrowthPct = ((avgYieldPerAcre - prevAvg) / prevAvg) * 100;
         yoyLabel = `${targetYear} vs ${prevYear}`;
       }
     }
@@ -104,36 +197,39 @@ export function computeDashboardMetrics(filteredHarvests, allHarvests, plots) {
   const plotStats = plots.map((plot) => {
     const rows = filteredHarvests.filter((h) => h.plotId === plot.id);
     const avgNorm = avgOf(rows);
-    const avgRawBags = rows.length
-      ? rows.reduce((s, r) => s + r.yieldBags, 0) / rows.length
+    const avgRaw = rows.length
+      ? rows.reduce((s, r) => s + getRawValue(r, useBags), 0) / rows.length
       : 0;
     const avgProfitPerAcre = rows.length
       ? rows.reduce((s, r) => s + r.netProfitPerAcre, 0) / rows.length
       : 0;
     const bestRow = rows.reduce(
-      (best, cur) => (!best || cur.yieldPerAcreBags > best.yieldPerAcreBags ? cur : best),
+      (best, cur) =>
+        !best || getNormalizedValue(cur, useBags) > getNormalizedValue(best, useBags)
+          ? cur
+          : best,
       null
     );
     return {
       plot,
       entries: rows.length,
-      avgNormalizedBagsPerAcre: avgNorm,
-      avgRawBags,
+      avgNormalizedPerAcre: avgNorm,
+      avgRaw,
       avgProfitPerAcre,
       bestVariety: bestRow?.cropVariety || '—',
-      peakBagsPerAcre: bestRow?.yieldPerAcreBags || 0,
+      peakPerAcre: bestRow ? getNormalizedValue(bestRow, useBags) : 0,
     };
   });
 
   const rankedPlots = [...plotStats]
     .filter((s) => s.entries > 0)
-    .sort((a, b) => b.avgNormalizedBagsPerAcre - a.avgNormalizedBagsPerAcre);
+    .sort((a, b) => b.avgNormalizedPerAcre - a.avgNormalizedPerAcre);
 
   const topPlot = rankedPlots[0] || null;
   const runnerUpPlot = rankedPlots[1] || null;
-  const topPlotLeadBags =
+  const topPlotLead =
     topPlot && runnerUpPlot
-      ? topPlot.avgNormalizedBagsPerAcre - runnerUpPlot.avgNormalizedBagsPerAcre
+      ? topPlot.avgNormalizedPerAcre - runnerUpPlot.avgNormalizedPerAcre
       : 0;
 
   // Season Champion (Sarva vs Dalva)
@@ -159,7 +255,8 @@ export function computeDashboardMetrics(filteredHarvests, allHarvests, plots) {
 
   return {
     totalAcres,
-    avgYieldPerAcreBags,
+    displayMode,
+    avgYieldPerAcre,
     yoyGrowthPct,
     yoyLabel,
     totalRevenue,
@@ -168,18 +265,13 @@ export function computeDashboardMetrics(filteredHarvests, allHarvests, plots) {
     avgNetProfitPerAcre,
     topPlot,
     runnerUpPlot,
-    topPlotLeadBags,
+    topPlotLead,
     sarvaAvg,
     dalvaAvg,
     seasonChampion,
     seasonLeadPct,
     plotStats,
   };
-}
-
-function avgOf(rows) {
-  if (!rows.length) return 0;
-  return rows.reduce((sum, r) => sum + r.yieldPerAcreBags, 0) / rows.length;
 }
 
 export function formatINR(value) {
@@ -210,8 +302,9 @@ export function exportHarvestsToCSV(enrichedHarvests, filename = 'dhanyatrack-ha
     'Paddy Condition',
     'Raw Yield',
     'Unit',
-    'Normalized Yield (Bags/Acre)',
+    'Normalized Yield (Bags/Acre - Paddy)',
     'Normalized Yield (Quintals/Acre)',
+    'Normalized Yield (kg/Acre)',
     'Input Cost (INR)',
     'Selling Price (INR)',
     'Gross Revenue (INR)',
@@ -235,11 +328,12 @@ export function exportHarvestsToCSV(enrichedHarvests, filename = 'dhanyatrack-ha
     h.plotVillage,
     h.areaInAcres.toFixed(2),
     h.cropVariety,
-    h.paddyCondition || 'Raw Paddy',
+    h.paddyCondition || '—',
     h.yieldAmount,
     h.yieldUnit,
-    h.yieldPerAcreBags.toFixed(2),
+    h.yieldPerAcreBags !== null ? h.yieldPerAcreBags.toFixed(2) : '—',
     h.yieldPerAcreQuintals.toFixed(2),
+    Math.round(h.yieldPerAcreKg),
     Math.round(h.inputCost),
     Math.round(h.sellingPrice),
     Math.round(h.grossRevenue),

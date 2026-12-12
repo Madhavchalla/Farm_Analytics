@@ -60,7 +60,7 @@ try {
     year: 2026,
     season: 'Sarva',
     cropVariety: 'Paddy - BPT 5204',
-    paddyCondition: 'Wet Paddy',
+    paddyCondition: 'Dry Paddy',
     yieldAmount: 27.6,
     yieldUnit: 'Bags (75kg)',
     inputCost: 0,
@@ -74,7 +74,26 @@ try {
   });
   assert.equal(createdHarvest.status, 201);
   assert.equal(createdHarvest.data.plotName, 'Edulamaddali');
-  assert.equal(createdHarvest.data.paddyCondition, 'Wet Paddy');
+  assert.equal(createdHarvest.data.paddyCondition, 'Dry Paddy');
+
+  // Non-paddy crop (Black Gram / Red Gram) automatically clears paddyCondition
+  const pulseHarvest = await req('/api/harvests', {
+    method: 'POST',
+    body: JSON.stringify({
+      plotId: createdPlot.data.id,
+      year: 2026,
+      season: 'Dalva',
+      cropVariety: 'Red Gram',
+      paddyCondition: 'Raw Paddy',
+      yieldAmount: 7.5,
+      yieldUnit: 'Quintals',
+      inputCost: 9000,
+      sellingPrice: 6800,
+    }),
+  });
+  assert.equal(pulseHarvest.status, 201);
+  assert.equal(pulseHarvest.data.paddyCondition, '');
+  await req(`/api/harvests/${pulseHarvest.data.id}`, { method: 'DELETE' });
 
   const dupHarvest = await req('/api/harvests', {
     method: 'POST',

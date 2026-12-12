@@ -1,6 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Calculator, X } from 'lucide-react';
-import { formatINR, getPlotLabel, normalizeYieldToBags, toAcres } from '../utils/analytics';
+import {
+  formatINR,
+  getPlotLabel,
+  isPaddyCrop as checkIsPaddy,
+  normalizeYieldToBags,
+  normalizeYieldToQuintals,
+  toAcres,
+} from '../utils/analytics';
 
 const COMMON_CROPS = [
   'Paddy - BPT 5204',
@@ -9,6 +16,7 @@ const COMMON_CROPS = [
   'Paddy - MTU 7029 (Swarna)',
   'Paddy - RNR 15048',
   'Black Gram (LBG 752)',
+  'Red Gram',
   'Maize (Hybrid)',
 ];
 
@@ -48,7 +56,10 @@ export function HarvestModal({
         season: initialData.season,
         cropVariety: isKnown ? initialData.cropVariety : 'Other',
         customCrop: isKnown ? '' : initialData.cropVariety,
-        paddyCondition: initialData.paddyCondition || 'Raw Paddy',
+        paddyCondition:
+          initialData.paddyCondition === 'Wet Paddy'
+            ? 'Dry Paddy'
+            : initialData.paddyCondition || 'Raw Paddy',
         yieldAmount: String(initialData.yieldAmount),
         yieldUnit: initialData.yieldUnit,
         inputCost: String(initialData.inputCost),
@@ -77,30 +88,40 @@ export function HarvestModal({
     [plots, form.plotId]
   );
 
+  const selectedCropName =
+    form.cropVariety === 'Other' ? form.customCrop.trim() : form.cropVariety;
+  const isPaddyCrop = checkIsPaddy(selectedCropName);
+
   const livePreview = useMemo(() => {
     const amt = Number(form.yieldAmount);
     const cost = Number(form.inputCost) || 0;
     const price = Number(form.sellingPrice) || 0;
     const area = Number(selectedPlot?.areaInAcres) || 1;
     if (!amt || amt <= 0) return null;
-    const bags = normalizeYieldToBags(amt, form.yieldUnit);
-    const perAcre = bags / area;
+    const qtl = normalizeYieldToQuintals(amt, form.yieldUnit);
+    const perAcreQtl = qtl / area;
+    const perAcreKg = perAcreQtl * 100;
+    const bags = isPaddyCrop ? normalizeYieldToBags(amt, form.yieldUnit) : null;
+    const perAcreBags = bags !== null ? bags / area : null;
     const revenue = amt * price;
     const profit = revenue - cost;
     return {
-      perAcre,
+      isPaddyCrop,
+      perAcreBags,
+      perAcreQtl,
+      perAcreKg,
       profit,
       profitPerAcre: profit / area,
       area,
     };
-  }, [form.yieldAmount, form.yieldUnit, form.inputCost, form.sellingPrice, selectedPlot]);
+  }, [form.yieldAmount, form.yieldUnit, form.inputCost, form.sellingPrice, selectedPlot, isPaddyCrop]);
 
   if (!isOpen) return null;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
-    const crop = form.cropVariety === 'Other' ? form.customCrop.trim() : form.cropVariety;
+    const crop = selectedCropName;
     if (!crop) {
       setError('Please enter a crop or paddy variety.');
       return;
@@ -122,7 +143,7 @@ export function HarvestModal({
           year: Number(form.year),
           season: form.season,
           cropVariety: crop,
-          paddyCondition: form.paddyCondition,
+          paddyCondition: isPaddyCrop ? form.paddyCondition : '',
           yieldAmount: Number(form.yieldAmount),
           yieldUnit: form.yieldUnit,
           inputCost: Number(form.inputCost) || 0,
@@ -257,7 +278,15 @@ export function HarvestModal({
             </label>
             <select
               value={form.cropVariety}
-              onChange={(e) => setForm({ ...form, cropVariety: e.target.value })}
+              onChange={(e) => {
+                const nextCrop = e.target.value;
+                const nextIsPaddy = checkIsPaddy(nextCrop);
+                setForm({
+                  ...form,
+                  cropVariety: nextCrop,
+                  yieldUnit: nextCrop === 'Other' ? form.yieldUnit : nextIsPaddy ? 'Bags (75kg)' : 'Quintals',
+                });
+              }}
               className="w-full min-h-[48px] px-3.5 rounded-xl bg-[#F8F7F2] border border-[#D8D3C4] text-sm font-semibold text-[#1F2937]"
             >
               {COMMON_CROPS.map((c) => (
@@ -279,30 +308,32 @@ export function HarvestModal({
             )}
           </div>
 
-          {/* Paddy Condition: Raw Paddy or Wet Paddy */}
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-wide text-[#4B5563] mb-1.5">
-              Paddy Moisture / Condition
-            </label>
-            <div className="grid grid-cols-2 gap-3">
-              {['Raw Paddy', 'Wet Paddy'].map((cond) => (
-                <button
-                  key={cond}
-                  type="button"
-                  onClick={() => setForm({ ...form, paddyCondition: cond })}
-                  className={`min-h-[48px] px-4 rounded-xl border text-sm font-bold transition-all cursor-pointer ${
-                    form.paddyCondition === cond
-                      ? cond === 'Raw Paddy'
-                        ? 'bg-[#D97706] text-white border-[#D97706] shadow-sm'
-                        : 'bg-sky-700 text-white border-sky-700 shadow-sm'
-                      : 'bg-[#F8F7F2] text-[#4B5563] border-[#D8D3C4] hover:bg-[#EFECE3]'
-                  }`}
-                >
-                  {cond}
-                </button>
-              ))}
+          {/* Paddy Condition: Raw Paddy or Dry Paddy (only relevant for Paddy crops) */}
+          {isPaddyCrop && (
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wide text-[#4B5563] mb-1.5">
+                Paddy Moisture / Condition
+              </label>
+              <div className="grid grid-cols-2 gap-3">
+                {['Raw Paddy', 'Dry Paddy'].map((cond) => (
+                  <button
+                    key={cond}
+                    type="button"
+                    onClick={() => setForm({ ...form, paddyCondition: cond })}
+                    className={`min-h-[48px] px-4 rounded-xl border text-sm font-bold transition-all cursor-pointer ${
+                      form.paddyCondition === cond
+                        ? cond === 'Raw Paddy'
+                          ? 'bg-[#D97706] text-white border-[#D97706] shadow-sm'
+                          : 'bg-[#1B5E20] text-white border-[#1B5E20] shadow-sm'
+                        : 'bg-[#F8F7F2] text-[#4B5563] border-[#D8D3C4] hover:bg-[#EFECE3]'
+                    }`}
+                  >
+                    {cond}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Yield & Unit */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -331,8 +362,9 @@ export function HarvestModal({
                 onChange={(e) => setForm({ ...form, yieldUnit: e.target.value })}
                 className="w-full min-h-[48px] px-3.5 rounded-xl bg-[#F8F7F2] border border-[#D8D3C4] text-sm font-semibold text-[#1F2937]"
               >
-                <option value="Bags (75kg)">Bags (75kg)</option>
+                {isPaddyCrop && <option value="Bags (75kg)">Bags (75kg)</option>}
                 <option value="Quintals">Quintals (100kg)</option>
+                {!isPaddyCrop && <option value="Bags (75kg)">Bags (75kg)</option>}
               </select>
             </div>
           </div>
@@ -389,7 +421,9 @@ export function HarvestModal({
               <Calculator className="w-5 h-5 text-[#1B5E20] shrink-0 mt-0.5" />
               <div className="text-xs space-y-1 text-[#1B5E20]">
                 <p className="font-bold text-sm">
-                  Normalized Yield: {livePreview.perAcre.toFixed(1)} Bags / Acre
+                  {livePreview.isPaddyCrop && livePreview.perAcreBags !== null
+                    ? `Normalized Yield: ${livePreview.perAcreBags.toFixed(1)} Bags / Acre (${livePreview.perAcreQtl.toFixed(1)} Qtl/Ac)`
+                    : `Normalized Yield: ${livePreview.perAcreQtl.toFixed(1)} Quintals / Acre (${Math.round(livePreview.perAcreKg)} kg/Ac)`}
                 </p>
                 <p>
                   Plot Size: {livePreview.area.toFixed(2)} Acres • Est. Net Profit:{' '}
