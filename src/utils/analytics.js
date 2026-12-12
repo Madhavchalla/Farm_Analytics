@@ -199,6 +199,7 @@ export function computeSingleCropMetrics(
     }
   }
 
+  // Same-crop plot comparison: ALWAYS rank Top Performing Land fairly by per-acre rate (yield ÷ acres)
   const plotComparisons = plots
     .map((plot) => {
       const rows = cropRecords.filter((h) => h.plotId === plot.id);
@@ -212,7 +213,7 @@ export function computeSingleCropMetrics(
       const bestRow = rows.reduce(
         (best, cur) =>
           !best ||
-          getDisplayValue(cur, useBags, metricMode) >
+            getDisplayValue(cur, useBags, metricMode) >
             getDisplayValue(best, useBags, metricMode)
             ? cur
             : best,
@@ -230,17 +231,17 @@ export function computeSingleCropMetrics(
       };
     })
     .filter(Boolean)
-    .sort((a, b) => b.avgValue - a.avgValue);
+    .sort((a, b) => b.avgPerAcre - a.avgPerAcre);
 
   const topPlot = plotComparisons[0] || null;
   const runnerUpPlot = plotComparisons[1] || null;
   const topPlotLead =
-    topPlot && runnerUpPlot ? topPlot.avgValue - runnerUpPlot.avgValue : 0;
+    topPlot && runnerUpPlot ? topPlot.avgPerAcre - runnerUpPlot.avgPerAcre : 0;
 
   const highestRecord = cropRecords.reduce(
     (best, cur) =>
       !best ||
-      getDisplayValue(cur, useBags, metricMode) >
+        getDisplayValue(cur, useBags, metricMode) >
         getDisplayValue(best, useBags, metricMode)
         ? cur
         : best,
@@ -260,16 +261,16 @@ export function computeSingleCropMetrics(
     topPlotLead,
     highestYieldYear: highestRecord
       ? {
-          year: highestRecord.year,
-          season: highestRecord.season,
-          plotName: highestRecord.plotName,
-          plotSizeShort: highestRecord.plotSizeShort,
-          cropVariety: highestRecord.cropVariety,
-          paddyCondition: highestRecord.paddyCondition || '',
-          displayValue: getDisplayValue(highestRecord, useBags, metricMode),
-          actualValue: getRawValue(highestRecord, useBags),
-          perAcreValue: getNormalizedValue(highestRecord, useBags),
-        }
+        year: highestRecord.year,
+        season: highestRecord.season,
+        plotName: highestRecord.plotName,
+        plotSizeShort: highestRecord.plotSizeShort,
+        cropVariety: highestRecord.cropVariety,
+        paddyCondition: highestRecord.paddyCondition || '',
+        displayValue: getDisplayValue(highestRecord, useBags, metricMode),
+        actualValue: getRawValue(highestRecord, useBags),
+        perAcreValue: getNormalizedValue(highestRecord, useBags),
+      }
       : null,
   };
 }
@@ -403,7 +404,7 @@ export function computeDashboardMetrics(
       const bestRow = rows.reduce(
         (best, cur) =>
           !best ||
-          getDisplayValue(cur, useBags, metricMode) >
+            getDisplayValue(cur, useBags, metricMode) >
             getDisplayValue(best, useBags, metricMode)
             ? cur
             : best,

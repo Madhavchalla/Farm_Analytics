@@ -42,8 +42,8 @@ export default function KpiStrip({ metrics }) {
               {singleGroup
                 ? `${shortCropName(singleGroup.cropGroup)} Avg ${isPerAcre ? 'Rate / Ac' : 'Harvest'}`
                 : isPerAcre
-                ? 'Per-Acre Rate by Crop'
-                : 'Avg Harvest by Crop'}
+                  ? 'Per-Acre Rate by Crop'
+                  : 'Avg Harvest by Crop'}
             </p>
             <div className="w-10 h-10 rounded-xl bg-[#E8F5E9] text-[#1B5E20] flex items-center justify-center shrink-0">
               <Sprout className="w-5 h-5" />
@@ -86,11 +86,10 @@ export default function KpiStrip({ metrics }) {
             <>
               {singleGroup.yoyGrowthPct !== null ? (
                 <span
-                  className={`inline-flex items-center gap-1 font-bold px-2.5 py-1 rounded-full ${
-                    singleGroup.yoyGrowthPct >= 0
-                      ? 'bg-[#E8F5E9] text-[#1B5E20]'
-                      : 'bg-red-50 text-red-700'
-                  }`}
+                  className={`inline-flex items-center gap-1 font-bold px-2.5 py-1 rounded-full ${singleGroup.yoyGrowthPct >= 0
+                    ? 'bg-[#E8F5E9] text-[#1B5E20]'
+                    : 'bg-red-50 text-red-700'
+                    }`}
                 >
                   {singleGroup.yoyGrowthPct >= 0 ? (
                     <TrendingUp className="w-3.5 h-3.5" />
@@ -146,11 +145,20 @@ export default function KpiStrip({ metrics }) {
                   <span className="font-bold text-[#4B5563] shrink-0" title={g.cropGroup}>
                     {shortCropName(g.cropGroup)}
                   </span>
-                  <span className="font-extrabold text-[#1B5E20] text-right whitespace-nowrap">
+                  <span
+                    className="font-extrabold text-[#1B5E20] text-right whitespace-nowrap"
+                    title={
+                      g.topPlot
+                        ? `Actual avg: ${g.topPlot.avgRaw.toFixed(1)} ${
+                            g.unitConfig.rawShort
+                          } on ${formatAreaDisplay(g.topPlot.plot)}`
+                        : ''
+                    }
+                  >
                     {g.topPlot
-                      ? `${getPlotLabel(g.topPlot.plot)} (${g.topPlot.avgValue.toFixed(1)} ${
-                          g.unitConfig.useBags ? 'B' : 'Q'
-                        }${isPerAcre ? '/Ac' : ''})`
+                      ? `${getPlotLabel(g.topPlot.plot)} (${g.topPlot.avgPerAcre.toFixed(1)} ${
+                          g.unitConfig.useBags ? 'B/Ac' : 'Q/Ac'
+                        })`
                       : '—'}
                   </span>
                 </div>
@@ -165,18 +173,19 @@ export default function KpiStrip({ metrics }) {
           {singleGroup && singleGroup.topPlot ? (
             <>
               <span className="font-bold text-[#1F2937]">
-                <AnimatedCounter value={singleGroup.topPlot.avgValue} decimals={1} />{' '}
-                {singleGroup.unitConfig.shortUnit} avg
+                <AnimatedCounter value={singleGroup.topPlot.avgPerAcre} decimals={1} />{' '}
+                {singleGroup.unitConfig.useBags ? 'B/Ac' : 'Qtl/Ac'} avg
               </span>
               {singleGroup.topPlotLead > 0 && (
                 <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold">
-                  +{singleGroup.topPlotLead.toFixed(1)} {singleGroup.unitConfig.shortUnit} lead
+                  +{singleGroup.topPlotLead.toFixed(1)}{' '}
+                  {singleGroup.unitConfig.useBags ? 'B/Ac' : 'Qtl/Ac'} lead
                 </span>
               )}
             </>
           ) : (
             <span className="text-[#4B5563] font-medium">
-              Ranked within each crop
+              Ranked fairly by yield / acre
             </span>
           )}
         </div>
@@ -219,9 +228,8 @@ export default function KpiStrip({ metrics }) {
                     </span>
                     <span className="font-extrabold text-[#D97706] whitespace-nowrap">
                       {hy
-                        ? `${hy.year} • ${hy.displayValue.toFixed(1)} ${unitShort}${
-                            isPerAcre ? '/Ac' : ''
-                          } (${compactSize(hy.plotSizeShort)})`
+                        ? `${hy.year} • ${hy.displayValue.toFixed(1)} ${unitShort}${isPerAcre ? '/Ac' : ''
+                        } (${compactSize(hy.plotSizeShort)})`
                         : '—'}
                     </span>
                   </div>
@@ -271,9 +279,8 @@ export default function KpiStrip({ metrics }) {
           </div>
 
           <h2
-            className={`mt-2 text-2xl sm:text-3xl font-extrabold tracking-tight truncate ${
-              totalNetProfit >= 0 ? 'text-[#1B5E20]' : 'text-red-700'
-            }`}
+            className={`mt-2 text-2xl sm:text-3xl font-extrabold tracking-tight truncate ${totalNetProfit >= 0 ? 'text-[#1B5E20]' : 'text-red-700'
+              }`}
           >
             <AnimatedCounter value={totalNetProfit} formatFn={formatINR} />
           </h2>

@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1B5E20" />
+      <stop offset="100%" stop-color="#2E7D32" />
+    </linearGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FDE047" />
+      <stop offset="100%" stop-color="#D97706" />
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#bg)" />
+  <!-- Analytics Rising Bars (subtle background) -->
+  <rect x="14" y="38" width="6" height="14" rx="2" fill="#A7F3D0" opacity="0.45" />
+  <rect x="23" y="31" width="6" height="21" rx="2" fill="#A7F3D0" opacity="0.6" />
+  <rect x="32" y="24" width="6" height="28" rx="2" fill="#A7F3D0" opacity="0.75" />
+  <!-- Golden Paddy Stalk & Panicle -->
+  <path d="M46,52 Q43,34 45,16" stroke="#84CC16" stroke-width="3" stroke-linecap="round" fill="none" />
+  <path d="M45,38 Q35,31 31,35 Q37,39 45,41 Z" fill="#A3E635" />
+  <path d="M45,17 Q50,12 55,20" stroke="url(#gold)" stroke-width="2.5" stroke-linecap="round" fill="none" />
+  <ellipse cx="44" cy="18" rx="3.4" ry="2.1" transform="rotate(-25 44 18)" fill="url(#gold)" />
+  <ellipse cx="49" cy="14" rx="3.4" ry="2.1" transform="rotate(15 49 14)" fill="url(#gold)" />
+  <ellipse cx="53" cy="19" rx="3.2" ry="2" transform="rotate(55 53 19)" fill="url(#gold)" />
+  <ellipse cx="54" cy="25" rx="3" ry="1.9" transform="rotate(75 54 25)" fill="url(#gold)" />
+</svg>
