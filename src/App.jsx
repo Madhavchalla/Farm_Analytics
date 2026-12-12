@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { Calendar, Database, Filter, MapPin, Sparkles } from 'lucide-react';
+import { Calendar, Database, Filter, History, MapPin, Sparkles } from 'lucide-react';
 import HeroPaddyField from './components/HeroPaddyField';
 import KpiStrip from './components/KpiStrip';
 import TotalYieldShowcase from './components/TotalYieldShowcase';
@@ -34,6 +34,7 @@ export default function App() {
   const [plotModalOpen, setPlotModalOpen] = useState(false);
   const [editingPlot, setEditingPlot] = useState(null);
   const [celebrationEvent, setCelebrationEvent] = useState(null);
+  const [historyOpenSignal, setHistoryOpenSignal] = useState(0);
 
   const mainRef = useRef(null);
   const hasAnimatedRef = useRef(false);
@@ -284,34 +285,45 @@ export default function App() {
               </span>
             </div>
 
-            {/* Actual Plot Yield vs Per-Acre Comparison Toggle */}
-            <div
-              role="group"
-              aria-label="Yield Measurement Mode"
-              className="inline-flex p-1 rounded-xl bg-[#F8F7F2] border border-[#D8D3C4] self-start sm:self-auto"
-            >
+            {/* Quick History Drawer Trigger + Actual Plot Yield vs Per-Acre Toggle */}
+            <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
               <button
                 type="button"
-                onClick={() => setMetricMode('actual')}
-                className={`min-h-[40px] px-3.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  metricMode === 'actual'
-                    ? 'bg-[#1B5E20] text-white shadow-xs'
-                    : 'text-[#4B5563] hover:text-[#1F2937]'
-                }`}
+                onClick={() => setHistoryOpenSignal((n) => n + 1)}
+                className="min-h-[48px] px-4 rounded-xl bg-[#1B5E20] hover:bg-[#2E7D32] text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
               >
-                Actual Plot Yield
+                <History className="w-4 h-4" />
+                History ({filteredHarvests.length})
               </button>
-              <button
-                type="button"
-                onClick={() => setMetricMode('perAcre')}
-                className={`min-h-[40px] px-3.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  metricMode === 'perAcre'
-                    ? 'bg-[#D97706] text-white shadow-xs'
-                    : 'text-[#4B5563] hover:text-[#1F2937]'
-                }`}
+
+              <div
+                role="group"
+                aria-label="Yield Measurement Mode"
+                className="inline-flex p-1 rounded-xl bg-[#F8F7F2] border border-[#D8D3C4]"
               >
-                Per-Acre Rate (1 Ac)
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setMetricMode('actual')}
+                  className={`min-h-[40px] px-3.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    metricMode === 'actual'
+                      ? 'bg-[#1B5E20] text-white shadow-xs'
+                      : 'text-[#4B5563] hover:text-[#1F2937]'
+                  }`}
+                >
+                  Actual Plot Yield
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMetricMode('perAcre')}
+                  className={`min-h-[40px] px-3.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    metricMode === 'perAcre'
+                      ? 'bg-[#D97706] text-white shadow-xs'
+                      : 'text-[#4B5563] hover:text-[#1F2937]'
+                  }`}
+                >
+                  Per-Acre Rate (1 Ac)
+                </button>
+              </div>
             </div>
           </div>
 
@@ -435,9 +447,10 @@ export default function App() {
               onDeletePlot={handleDeletePlot}
             />
 
-            {/* Filterable, Searchable Harvest History Ledger & Export */}
+            {/* Compact History Vault Trigger + GSAP Slide-Over Drawer */}
             <HarvestLedger
               harvests={filteredHarvests}
+              externalOpenSignal={historyOpenSignal}
               onEditHarvest={(row) => {
                 setEditingHarvest(row);
                 setHarvestModalOpen(true);
