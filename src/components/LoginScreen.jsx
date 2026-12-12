@@ -63,59 +63,151 @@ const RIGHT_STAGES = [
 ];
 
 function StageCard({ stage, side, isDesktop = false }) {
+  const outerRef = useRef(null);
+  const surfaceRef = useRef(null);
+  const glowRef = useRef(null);
+
+  const handleMouseMove = (e) => {
+    const surface = surfaceRef.current;
+    const glow = glowRef.current;
+    if (!surface) return;
+
+    const rect = surface.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    const normX = (x / rect.width - 0.5) * 2;
+    const normY = (y / rect.height - 0.5) * 2;
+
+    gsap.to(surface, {
+      rotateX: -normY * 6.5,
+      rotateY: normX * 7.5,
+      x: normX * 5,
+      y: -6 + normY * 3,
+      scale: 1.03,
+      duration: 0.25,
+      ease: 'power2.out',
+      overwrite: 'auto',
+    });
+
+    if (glow) {
+      glow.style.background = `radial-gradient(240px circle at ${x}px ${y}px, ${stage.accent}26, rgba(245, 158, 11, 0.16) 45%, transparent 75%)`;
+      gsap.to(glow, { opacity: 1, duration: 0.2, overwrite: 'auto' });
+    }
+  };
+
+  const handleMouseEnter = () => {
+    if (outerRef.current) {
+      gsap.set(outerRef.current, { zIndex: 30 });
+    }
+    if (surfaceRef.current) {
+      gsap.to(surfaceRef.current, {
+        y: -6,
+        scale: 1.03,
+        borderColor: stage.accent,
+        boxShadow: '0 22px 42px -12px rgba(27, 94, 32, 0.28), 0 8px 18px -6px rgba(217, 119, 6, 0.22)',
+        duration: 0.25,
+        ease: 'power2.out',
+        overwrite: 'auto',
+      });
+    }
+  };
+
+  const handleMouseLeave = () => {
+    if (outerRef.current) {
+      gsap.set(outerRef.current, { zIndex: 1 });
+    }
+    if (surfaceRef.current) {
+      gsap.to(surfaceRef.current, {
+        rotateX: 0,
+        rotateY: 0,
+        x: 0,
+        y: 0,
+        scale: 1,
+        borderColor: '#E5E2D9',
+        boxShadow: '0 1px 3px rgba(0, 0, 0, 0.08)',
+        duration: 0.45,
+        ease: 'power3.out',
+        overwrite: 'auto',
+      });
+    }
+    if (glowRef.current) {
+      gsap.to(glowRef.current, { opacity: 0, duration: 0.3, overwrite: 'auto' });
+    }
+  };
+
   return (
-    <article
+    <div
+      ref={outerRef}
       className={`lifecycle-stage-${side} ${
         isDesktop ? 'desktop-stage-card' : 'mobile-stage-card'
-      } group relative overflow-hidden rounded-2xl bg-white border border-[#E5E2D9] shadow-sm flex flex-col lg:flex-row items-stretch shrink-0 w-[230px] sm:w-[250px] lg:w-full snap-center min-h-0`}
+      } relative rounded-2xl shrink-0 w-[230px] sm:w-[250px] lg:w-full lg:h-full snap-center min-h-0`}
+      style={{ perspective: '1000px' }}
       data-stage={stage.id}
     >
-      {/* Realistic Photograph (absolute inset-0 prevents portrait image from stretching grid rows) */}
-      <div className="relative h-28 sm:h-32 lg:h-full lg:w-[44%] shrink-0 overflow-hidden bg-[#EFECE3]">
-        <img
-          src={stage.image}
-          alt={`${stage.step}: ${stage.title}`}
-          className="stage-photo absolute inset-0 w-full h-full object-cover"
+      <article
+        ref={surfaceRef}
+        onMouseEnter={handleMouseEnter}
+        onMouseMove={handleMouseMove}
+        onMouseLeave={handleMouseLeave}
+        style={{ transformStyle: 'preserve-3d', willChange: 'transform' }}
+        className="group relative h-full w-full overflow-hidden rounded-2xl bg-white border border-[#E5E2D9] shadow-sm flex flex-col lg:flex-row items-stretch cursor-pointer select-none"
+      >
+        {/* Cursor-tracking Spotlight Overlay */}
+        <div
+          ref={glowRef}
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-10 opacity-0"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent" />
-        <span
-          className={`absolute top-2.5 left-2.5 text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full border shadow-xs ${stage.pillBg}`}
-        >
-          {stage.step}
-        </span>
-      </div>
 
-      {/* Stage Details + Advancing Progress Bar */}
-      <div className="flex-1 p-3 sm:p-3.5 lg:p-4 flex flex-col justify-between min-w-0 min-h-0">
-        <div>
-          <h2 className="font-display text-sm sm:text-base lg:text-lg font-bold text-[#1F2937] leading-snug truncate">
-            {stage.title}
-          </h2>
-          <p className="text-xs text-[#4B5563] mt-0.5 lg:mt-1 leading-relaxed line-clamp-2">
-            {stage.subtitle}
-          </p>
-        </div>
-
-        <div className="mt-2.5 lg:mt-3 space-y-1">
-          <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#6B7280]">
-            <span>Life Cycle Stage</span>
-            <span style={{ color: stage.accent }}>{stage.id} / 6</span>
-          </div>
-          <div className="h-1.5 w-full rounded-full bg-[#EFECE3] overflow-hidden">
-            <div
-              className="stage-advance-bar h-full rounded-full"
-              style={{
-                width: '100%',
-                background:
-                  stage.id <= 3
-                    ? 'linear-gradient(90deg, #1B5E20, #65A30D)'
-                    : 'linear-gradient(90deg, #D97706, #FBBF24)',
-              }}
+        {/* Realistic Photograph (absolute inset-0 prevents portrait image from stretching grid rows) */}
+        <div className="relative h-28 sm:h-32 lg:h-full lg:w-[44%] shrink-0 overflow-hidden bg-[#EFECE3]">
+          <div className="absolute inset-0 transition-transform duration-300 ease-out group-hover:scale-108">
+            <img
+              src={stage.image}
+              alt={`${stage.step}: ${stage.title}`}
+              className="stage-photo absolute inset-0 w-full h-full object-cover"
             />
           </div>
+          <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent" />
+          <span
+            className={`absolute top-2.5 left-2.5 text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full border shadow-xs transition-transform duration-200 group-hover:scale-105 ${stage.pillBg}`}
+          >
+            {stage.step}
+          </span>
         </div>
-      </div>
-    </article>
+
+        {/* Stage Details + Advancing Progress Bar */}
+        <div className="relative z-20 flex-1 p-3 sm:p-3.5 lg:p-4 flex flex-col justify-between min-w-0 min-h-0">
+          <div>
+            <h2 className="font-display text-sm sm:text-base lg:text-lg font-bold text-[#1F2937] group-hover:text-[#1B5E20] transition-colors leading-snug truncate">
+              {stage.title}
+            </h2>
+            <p className="text-xs text-[#4B5563] mt-0.5 lg:mt-1 leading-relaxed line-clamp-2">
+              {stage.subtitle}
+            </p>
+          </div>
+
+          <div className="mt-2.5 lg:mt-3 space-y-1">
+            <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#6B7280]">
+              <span>Life Cycle Stage</span>
+              <span style={{ color: stage.accent }}>{stage.id} / 6</span>
+            </div>
+            <div className="h-1.5 w-full rounded-full bg-[#EFECE3] overflow-hidden">
+              <div
+                className="stage-advance-bar h-full rounded-full"
+                style={{
+                  width: '100%',
+                  background:
+                    stage.id <= 3
+                      ? 'linear-gradient(90deg, #1B5E20, #65A30D)'
+                      : 'linear-gradient(90deg, #D97706, #FBBF24)',
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      </article>
+    </div>
   );
 }
 
@@ -194,8 +286,7 @@ export default function LoginScreen({ onLogin }) {
               card,
               {
                 y: -3,
-                boxShadow: '0 14px 30px rgba(27,94,32,0.14)',
-                borderColor: '#D97706',
+                boxShadow: '0 0 0 2px rgba(217, 119, 6, 0.7), 0 14px 30px rgba(27, 94, 32, 0.16)',
                 duration: 0.45,
                 ease: 'power2.out',
               },
@@ -203,8 +294,7 @@ export default function LoginScreen({ onLogin }) {
             )
             .to(card, {
               y: 0,
-              boxShadow: '0 1px 3px rgba(0,0,0,0.08)',
-              borderColor: '#E5E2D9',
+              boxShadow: '0 1px 3px rgba(0, 0, 0, 0.06)',
               duration: 0.45,
               ease: 'power2.inOut',
             });
