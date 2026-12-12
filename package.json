@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
   "description": "DhanyaTrack - Multi-Land & Seasonal Crop Yield Analytics for Farmers",
   "scripts": {
     "dev": "concurrently \"node server/index.js\" \"vite\"",

@@ -16,10 +16,14 @@ export function createApp(dbPath, options = {}) {
   const db = initDatabase(dbPath);
   const auth = createAuthMiddleware(options.auth);
 
+  const allowedOrigins = process.env.CORS_ORIGIN
+    ? process.env.CORS_ORIGIN.split(',').map((s) => s.trim()).filter(Boolean)
+    : null;
+
   app.set('trust proxy', 1);
   app.use(
     cors({
-      origin: process.env.CORS_ORIGIN || true,
+      origin: allowedOrigins && allowedOrigins.length > 0 ? allowedOrigins : true,
       credentials: true,
     })
   );
@@ -313,6 +317,10 @@ export function createApp(dbPath, options = {}) {
     app.get('*', (req, res, next) => {
       if (req.path.startsWith('/api')) return next();
       res.sendFile(path.join(distDir, 'index.html'));
+    });
+  } else {
+    app.get('/', (_req, res) => {
+      res.json({ app: 'Harvest Analytics API', ok: true, health: '/api/health' });
     });
   }
 
