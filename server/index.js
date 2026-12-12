@@ -11,9 +11,14 @@ const __dirname = path.dirname(__filename);
 
 loadLocalEnvFile();
 
-export function createApp(dbPath, options = {}) {
+function isUniqueConstraintError(err) {
+  const msg = String(err?.message || '');
+  return msg.includes('UNIQUE') || err?.code === 'SQLITE_CONSTRAINT_UNIQUE';
+}
+
+export function createApp(dbTarget, options = {}) {
   const app = express();
-  const db = initDatabase(dbPath);
+  const db = initDatabase(dbTarget);
   const auth = createAuthMiddleware(options.auth);
 
   const allowedOrigins = process.env.CORS_ORIGIN
@@ -29,20 +34,25 @@ export function createApp(dbPath, options = {}) {
   );
   app.use(express.json());
 
-  app.get('/api/health', (req, res) => {
-    const session = auth.getSession(req);
-    if (!session) {
-      return res.json({ ok: true, database: 'sqlite', authenticated: false });
+  app.get('/api/health', async (req, res, next) => {
+    try {
+      const dbType = db.isRemote ? 'turso' : 'sqlite';
+      const session = auth.getSession(req);
+      if (!session) {
+        return res.json({ ok: true, database: dbType, authenticated: false });
+      }
+      const plotRow = await db.get('SELECT COUNT(*) AS count FROM plots');
+      const harvestRow = await db.get('SELECT COUNT(*) AS count FROM harvests');
+      res.json({
+        ok: true,
+        database: dbType,
+        authenticated: true,
+        plots: Number(plotRow?.count ?? 0),
+        harvests: Number(harvestRow?.count ?? 0),
+      });
+    } catch (err) {
+      next(err);
     }
-    const plotCount = db.prepare('SELECT COUNT(*) AS count FROM plots').get().count;
-    const harvestCount = db.prepare('SELECT COUNT(*) AS count FROM harvests').get().count;
-    res.json({
-      ok: true,
-      database: 'sqlite',
-      authenticated: true,
-      plots: plotCount,
-      harvests: harvestCount,
-    });
   });
 
   // --- AUTH ---
@@ -55,12 +65,16 @@ export function createApp(dbPath, options = {}) {
   app.use('/api/harvests', auth.requireAuth);
 
   // --- PLOTS CRUD ---
-  app.get('/api/plots', (_req, res) => {
-    const plots = db.prepare('SELECT * FROM plots ORDER BY id ASC').all();
-    res.json(plots);
+  app.get('/api/plots', async (_req, res, next) => {
+    try {
+      const plots = await db.all('SELECT * FROM plots ORDER BY id ASC');
+      res.json(plots);
+    } catch (err) {
+      next(err);
+    }
   });
 
-  app.post('/api/plots', (req, res) => {
+  app.post('/api/plots', async (req, res) => {
     try {
       const { name, village, rawArea, areaUnit, soilType, irrigationSource, notes } = req.body;
       if (areaUnit !== 'Acres' && areaUnit !== 'Cents') {
@@ -68,31 +82,31 @@ export function createApp(dbPath, options = {}) {
       }
       const areaInAcres = computeAreaInAcres(rawArea, areaUnit);
 
-      const stmt = db.prepare(`
-        INSERT INTO plots (name, village, rawArea, areaUnit, areaInAcres, soilType, irrigationSource, notes)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      `);
-      const info = stmt.run(
-        String(name ?? '').trim(),
-        String(village ?? '').trim(),
-        Number(rawArea),
-        areaUnit,
-        areaInAcres,
-        String(soilType ?? '').trim(),
-        String(irrigationSource ?? '').trim(),
-        String(notes ?? '').trim()
+      const info = await db.run(
+        `INSERT INTO plots (name, village, rawArea, areaUnit, areaInAcres, soilType, irrigationSource, notes)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          String(name ?? '').trim(),
+          String(village ?? '').trim(),
+          Number(rawArea),
+          areaUnit,
+          areaInAcres,
+          String(soilType ?? '').trim(),
+          String(irrigationSource ?? '').trim(),
+          String(notes ?? '').trim(),
+        ]
       );
-      const created = db.prepare('SELECT * FROM plots WHERE id = ?').get(Number(info.lastInsertRowid));
+      const created = await db.get('SELECT * FROM plots WHERE id = ?', [Number(info.lastInsertRowid)]);
       res.status(201).json(created);
     } catch (err) {
       res.status(400).json({ error: err.message });
     }
   });
 
-  app.put('/api/plots/:id', (req, res) => {
+  app.put('/api/plots/:id', async (req, res) => {
     try {
       const id = Number(req.params.id);
-      const existing = db.prepare('SELECT * FROM plots WHERE id = ?').get(id);
+      const existing = await db.get('SELECT * FROM plots WHERE id = ?', [id]);
       if (!existing) {
         return res.status(404).json({ error: 'Plot not found' });
       }
@@ -106,75 +120,89 @@ export function createApp(dbPath, options = {}) {
       }
       const areaInAcres = computeAreaInAcres(rawArea, areaUnit);
 
-      db.prepare(`
-        UPDATE plots
-        SET name = ?, village = ?, rawArea = ?, areaUnit = ?, areaInAcres = ?,
-            soilType = ?, irrigationSource = ?, notes = ?, updatedAt = datetime('now')
-        WHERE id = ?
-      `).run(
-        name,
-        village,
-        rawArea,
-        areaUnit,
-        areaInAcres,
-        req.body.soilType !== undefined ? String(req.body.soilType).trim() : existing.soilType,
-        req.body.irrigationSource !== undefined ? String(req.body.irrigationSource).trim() : existing.irrigationSource,
-        req.body.notes !== undefined ? String(req.body.notes).trim() : existing.notes,
-        id
+      await db.run(
+        `UPDATE plots
+         SET name = ?, village = ?, rawArea = ?, areaUnit = ?, areaInAcres = ?,
+             soilType = ?, irrigationSource = ?, notes = ?, updatedAt = datetime('now')
+         WHERE id = ?`,
+        [
+          name,
+          village,
+          rawArea,
+          areaUnit,
+          areaInAcres,
+          req.body.soilType !== undefined ? String(req.body.soilType).trim() : existing.soilType,
+          req.body.irrigationSource !== undefined ? String(req.body.irrigationSource).trim() : existing.irrigationSource,
+          req.body.notes !== undefined ? String(req.body.notes).trim() : existing.notes,
+          id,
+        ]
       );
 
-      const updated = db.prepare('SELECT * FROM plots WHERE id = ?').get(id);
+      const updated = await db.get('SELECT * FROM plots WHERE id = ?', [id]);
       res.json(updated);
     } catch (err) {
       res.status(400).json({ error: err.message });
     }
   });
 
-  app.delete('/api/plots/:id', auth.requireDeletePassword, (req, res) => {
-    const id = Number(req.params.id);
-    const info = db.prepare('DELETE FROM plots WHERE id = ?').run(id);
-    if (info.changes === 0) {
-      return res.status(404).json({ error: 'Plot not found' });
+  app.delete('/api/plots/:id', auth.requireDeletePassword, async (req, res, next) => {
+    try {
+      const id = Number(req.params.id);
+      const existing = await db.get('SELECT id FROM plots WHERE id = ?', [id]);
+      if (!existing) {
+        return res.status(404).json({ error: 'Plot not found' });
+      }
+      await db.batch([
+        { sql: 'DELETE FROM harvests WHERE plotId = ?', args: [id] },
+        { sql: 'DELETE FROM plots WHERE id = ?', args: [id] },
+      ]);
+      res.json({ deleted: true, id });
+    } catch (err) {
+      next(err);
     }
-    res.json({ deleted: true, id });
   });
 
   // --- HARVESTS CRUD ---
-  app.get('/api/harvests', (req, res) => {
-    const { year, season, plotId } = req.query;
-    const clauses = [];
-    const params = [];
+  app.get('/api/harvests', async (req, res, next) => {
+    try {
+      const { year, season, plotId } = req.query;
+      const clauses = [];
+      const params = [];
 
-    if (year && year !== 'All') {
-      clauses.push('h.year = ?');
-      params.push(Number(year));
-    }
-    if (season && season !== 'All') {
-      clauses.push('h.season = ?');
-      params.push(String(season));
-    }
-    if (plotId && plotId !== 'All') {
-      clauses.push('h.plotId = ?');
-      params.push(Number(plotId));
-    }
+      if (year && year !== 'All') {
+        clauses.push('h.year = ?');
+        params.push(Number(year));
+      }
+      if (season && season !== 'All') {
+        clauses.push('h.season = ?');
+        params.push(String(season));
+      }
+      if (plotId && plotId !== 'All') {
+        clauses.push('h.plotId = ?');
+        params.push(Number(plotId));
+      }
 
-    const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
-    const rows = db.prepare(`
-      SELECT h.*, COALESCE(NULLIF(p.name, ''), NULLIF(p.village, ''), 'Plot #' || p.id) AS plotName,
-             p.village AS plotVillage, p.rawArea, p.areaUnit, p.areaInAcres
-      FROM harvests h
-      JOIN plots p ON p.id = h.plotId
-      ${where}
-      ORDER BY h.year DESC, CASE WHEN h.season = 'Dalva' THEN 0 ELSE 1 END ASC, h.id DESC
-    `).all(...params);
+      const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+      const rows = await db.all(
+        `SELECT h.*, COALESCE(NULLIF(p.name, ''), NULLIF(p.village, ''), 'Plot #' || p.id) AS plotName,
+                p.village AS plotVillage, p.rawArea, p.areaUnit, p.areaInAcres
+         FROM harvests h
+         JOIN plots p ON p.id = h.plotId
+         ${where}
+         ORDER BY h.year DESC, CASE WHEN h.season = 'Dalva' THEN 0 ELSE 1 END ASC, h.id DESC`,
+        params
+      );
 
-    res.json(rows);
+      res.json(rows);
+    } catch (err) {
+      next(err);
+    }
   });
 
-  app.post('/api/harvests', (req, res) => {
+  app.post('/api/harvests', async (req, res) => {
     try {
       const { plotId, year, season, cropVariety, paddyCondition, yieldAmount, yieldUnit, inputCost, sellingPrice, notes } = req.body;
-      const plot = db.prepare('SELECT * FROM plots WHERE id = ?').get(Number(plotId));
+      const plot = await db.get('SELECT * FROM plots WHERE id = ?', [Number(plotId)]);
       if (!plot) {
         return res.status(400).json({ error: 'Valid plotId is required' });
       }
@@ -207,48 +235,50 @@ export function createApp(dbPath, options = {}) {
         return res.status(400).json({ error: 'Crop/Variety is required' });
       }
 
-      const info = db.prepare(`
-        INSERT INTO harvests (plotId, year, season, cropVariety, paddyCondition, yieldAmount, yieldUnit, inputCost, sellingPrice, notes)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(
-        plot.id,
-        parsedYear,
-        season,
-        String(cropVariety).trim(),
-        condition,
-        yAmt,
-        yieldUnit,
-        cost,
-        price,
-        String(notes || '').trim()
+      const info = await db.run(
+        `INSERT INTO harvests (plotId, year, season, cropVariety, paddyCondition, yieldAmount, yieldUnit, inputCost, sellingPrice, notes)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          plot.id,
+          parsedYear,
+          season,
+          String(cropVariety).trim(),
+          condition,
+          yAmt,
+          yieldUnit,
+          cost,
+          price,
+          String(notes || '').trim(),
+        ]
       );
 
-      const created = db.prepare(`
-        SELECT h.*, COALESCE(NULLIF(p.name, ''), NULLIF(p.village, ''), 'Plot #' || p.id) AS plotName,
-               p.village AS plotVillage, p.rawArea, p.areaUnit, p.areaInAcres
-        FROM harvests h
-        JOIN plots p ON p.id = h.plotId
-        WHERE h.id = ?
-      `).get(Number(info.lastInsertRowid));
+      const created = await db.get(
+        `SELECT h.*, COALESCE(NULLIF(p.name, ''), NULLIF(p.village, ''), 'Plot #' || p.id) AS plotName,
+                p.village AS plotVillage, p.rawArea, p.areaUnit, p.areaInAcres
+         FROM harvests h
+         JOIN plots p ON p.id = h.plotId
+         WHERE h.id = ?`,
+        [Number(info.lastInsertRowid)]
+      );
       res.status(201).json(created);
     } catch (err) {
-      if (String(err.message).includes('UNIQUE')) {
+      if (isUniqueConstraintError(err)) {
         return res.status(409).json({ error: 'A harvest entry for this plot, year, season, and crop variety already exists' });
       }
       res.status(400).json({ error: err.message });
     }
   });
 
-  app.put('/api/harvests/:id', (req, res) => {
+  app.put('/api/harvests/:id', async (req, res) => {
     try {
       const id = Number(req.params.id);
-      const existing = db.prepare('SELECT * FROM harvests WHERE id = ?').get(id);
+      const existing = await db.get('SELECT * FROM harvests WHERE id = ?', [id]);
       if (!existing) {
         return res.status(404).json({ error: 'Harvest record not found' });
       }
 
       const plotId = req.body.plotId !== undefined ? Number(req.body.plotId) : existing.plotId;
-      const plot = db.prepare('SELECT * FROM plots WHERE id = ?').get(plotId);
+      const plot = await db.get('SELECT * FROM plots WHERE id = ?', [plotId]);
       if (!plot) {
         return res.status(400).json({ error: 'Valid plotId is required' });
       }
@@ -278,41 +308,47 @@ export function createApp(dbPath, options = {}) {
         return res.status(400).json({ error: 'Total yield must be greater than 0' });
       }
 
-      db.prepare(`
-        UPDATE harvests
-        SET plotId = ?, year = ?, season = ?, cropVariety = ?, paddyCondition = ?, yieldAmount = ?, yieldUnit = ?,
-            inputCost = ?, sellingPrice = ?, notes = ?, updatedAt = datetime('now')
-        WHERE id = ?
-      `).run(plotId, year, season, cropVariety, paddyCondition, yieldAmount, yieldUnit, inputCost, sellingPrice, notes, id);
+      await db.run(
+        `UPDATE harvests
+         SET plotId = ?, year = ?, season = ?, cropVariety = ?, paddyCondition = ?, yieldAmount = ?, yieldUnit = ?,
+             inputCost = ?, sellingPrice = ?, notes = ?, updatedAt = datetime('now')
+         WHERE id = ?`,
+        [plotId, year, season, cropVariety, paddyCondition, yieldAmount, yieldUnit, inputCost, sellingPrice, notes, id]
+      );
 
-      const updated = db.prepare(`
-        SELECT h.*, COALESCE(NULLIF(p.name, ''), NULLIF(p.village, ''), 'Plot #' || p.id) AS plotName,
-               p.village AS plotVillage, p.rawArea, p.areaUnit, p.areaInAcres
-        FROM harvests h
-        JOIN plots p ON p.id = h.plotId
-        WHERE h.id = ?
-      `).get(id);
+      const updated = await db.get(
+        `SELECT h.*, COALESCE(NULLIF(p.name, ''), NULLIF(p.village, ''), 'Plot #' || p.id) AS plotName,
+                p.village AS plotVillage, p.rawArea, p.areaUnit, p.areaInAcres
+         FROM harvests h
+         JOIN plots p ON p.id = h.plotId
+         WHERE h.id = ?`,
+        [id]
+      );
       res.json(updated);
     } catch (err) {
-      if (String(err.message).includes('UNIQUE')) {
+      if (isUniqueConstraintError(err)) {
         return res.status(409).json({ error: 'A harvest entry for this plot, year, season, and crop variety already exists' });
       }
       res.status(400).json({ error: err.message });
     }
   });
 
-  app.delete('/api/harvests/:id', auth.requireDeletePassword, (req, res) => {
-    const id = Number(req.params.id);
-    const info = db.prepare('DELETE FROM harvests WHERE id = ?').run(id);
-    if (info.changes === 0) {
-      return res.status(404).json({ error: 'Harvest record not found' });
+  app.delete('/api/harvests/:id', auth.requireDeletePassword, async (req, res, next) => {
+    try {
+      const id = Number(req.params.id);
+      const info = await db.run('DELETE FROM harvests WHERE id = ?', [id]);
+      if (info.changes === 0) {
+        return res.status(404).json({ error: 'Harvest record not found' });
+      }
+      res.json({ deleted: true, id });
+    } catch (err) {
+      next(err);
     }
-    res.json({ deleted: true, id });
   });
 
-  // Serve built frontend in production if dist/ exists
+  // Serve built frontend locally in production if dist/ exists (skipped on Vercel static CDN)
   const distDir = path.resolve(__dirname, '../dist');
-  if (fs.existsSync(distDir)) {
+  if (!process.env.VERCEL && fs.existsSync(distDir)) {
     app.use(express.static(distDir));
     app.get('*', (req, res, next) => {
       if (req.path.startsWith('/api')) return next();
@@ -320,17 +356,22 @@ export function createApp(dbPath, options = {}) {
     });
   } else {
     app.get('/', (_req, res) => {
-      res.json({ app: 'Harvest Analytics API', ok: true, health: '/api/health' });
+      res.json({ app: 'Harvest Analytics API', ok: true, database: db.isRemote ? 'turso' : 'sqlite', health: '/api/health' });
     });
   }
+
+  app.use((err, _req, res, _next) => {
+    console.error('[API Error]', err);
+    res.status(500).json({ error: err?.message || 'Internal server error' });
+  });
 
   return { app, db };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
   const port = Number(process.env.PORT || 5000);
-  const { app } = createApp();
+  const { app, db } = createApp();
   app.listen(port, () => {
-    console.log(`DhanyaTrack backend listening on http://localhost:${port}`);
+    console.log(`Harvest Analytics backend listening on http://localhost:${port} (${db.isRemote ? 'Turso' : 'Local SQLite'})`);
   });
 }

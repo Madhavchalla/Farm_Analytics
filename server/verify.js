@@ -169,6 +169,6 @@ try {
 
   console.log('ALL AUTH-GATE, LOGIN/LOGOUT & CRUD TESTS PASSED');
 } finally {
-  db.close();
+  await db.close();
   server.close();
 }

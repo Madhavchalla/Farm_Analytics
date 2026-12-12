@@ -13,9 +13,11 @@
     "dev:client": "vite",
     "build": "vite build",
     "start": "node server/index.js",
-    "test:api": "node server/verify.js"
+    "test:api": "node server/verify.js",
+    "db:push-turso": "node server/migrate-to-turso.js"
   },
   "dependencies": {
+    "@libsql/client": "^0.18.0",
     "chart.js": "^4.4.8",
     "cors": "^2.8.5",
     "express": "^4.21.2",
