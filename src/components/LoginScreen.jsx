@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { Eye, EyeOff, Lock, Sprout, User } from 'lucide-react';
-import SideFieldDecor from './SideFieldDecor';
 
 export default function LoginScreen({ onLogin }) {
   const [username, setUsername] = useState('');
@@ -43,8 +42,7 @@ export default function LoginScreen({ onLogin }) {
   };
 
   return (
-    <div className="relative min-h-screen bg-[#F8F7F2] bg-[radial-gradient(ellipse_at_top_left,_rgba(46,125,50,0.08),_transparent_45%),radial-gradient(ellipse_at_top_right,_rgba(245,158,11,0.09),_transparent_45%)] flex items-center justify-center p-4">
-      <SideFieldDecor seasonFilter="All" />
+    <div className="min-h-screen bg-[#F8F7F2] flex items-center justify-center p-4">
 
       <div
         ref={cardRef}

@@ -9,7 +9,6 @@ import ChartsSection from './components/ChartsSection';
 import LandComparisonGrid from './components/LandComparisonGrid';
 import HarvestLedger from './components/HarvestLedger';
 import HarvestCelebration from './components/HarvestCelebration';
-import SideFieldDecor from './components/SideFieldDecor';
 import LoginScreen from './components/LoginScreen';
 import { DeleteConfirmModal, HarvestModal, PlotModal } from './components/Modals';
 import { api, clearLocalCache, loadLocalCache, saveLocalCache } from './services/api';
@@ -313,9 +312,8 @@ export default function App() {
   }
 
   return (
-    <div className="relative min-h-screen bg-[#F8F7F2] bg-[radial-gradient(ellipse_at_top_left,_rgba(46,125,50,0.07),_transparent_45%),radial-gradient(ellipse_at_top_right,_rgba(245,158,11,0.08),_transparent_45%)] text-[#1F2937]">
-      <SideFieldDecor seasonFilter={seasonFilter} />
-      <div ref={mainRef} className="relative z-10 max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-6">
+    <div className="min-h-screen bg-[#F8F7F2] text-[#1F2937]">
+      <div ref={mainRef} className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-6">
         {/* Hero Banner + Season Atmosphere Switcher */}
         <HeroPaddyField
           seasonFilter={seasonFilter}
