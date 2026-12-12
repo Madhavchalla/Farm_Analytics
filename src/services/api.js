@@ -3,6 +3,7 @@ const STORAGE_HARVESTS_KEY = 'dhanyatrack_harvests_cache_v1';
 
 async function request(url, options = {}) {
   const res = await fetch(url, {
+    credentials: 'include',
     headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
     ...options,
   });
@@ -14,7 +15,9 @@ async function request(url, options = {}) {
     } catch {
       // ignore non-json error body
     }
-    throw new Error(message);
+    const err = new Error(message);
+    err.status = res.status;
+    throw err;
   }
   return res.json();
 }
@@ -25,6 +28,15 @@ export function saveLocalCache(plots, harvests) {
     localStorage.setItem(STORAGE_HARVESTS_KEY, JSON.stringify(harvests));
   } catch {
     // ignore quota errors
+  }
+}
+
+export function clearLocalCache() {
+  try {
+    localStorage.removeItem(STORAGE_PLOTS_KEY);
+    localStorage.removeItem(STORAGE_HARVESTS_KEY);
+  } catch {
+    // ignore storage errors
   }
 }
 
@@ -42,6 +54,22 @@ export function loadLocalCache() {
 }
 
 export const api = {
+  me() {
+    return request('/api/auth/me');
+  },
+
+  login(username, password) {
+    return request('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    });
+  },
+
+  logout() {
+    clearLocalCache();
+    return request('/api/auth/logout', { method: 'POST' });
+  },
+
   async fetchAll() {
     const [plots, harvests] = await Promise.all([
       request('/api/plots'),

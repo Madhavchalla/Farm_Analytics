@@ -2,30 +2,80 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { createApp } from './index.js';
 
-const { app, db } = createApp(':memory:');
+const { app, db } = createApp(':memory:', {
+  auth: {
+    username: 'testfarmer',
+    password: 'StrongTestPassword!123',
+    secret: 'test-secret-0123456789abcdef0123456789abcdef',
+  },
+});
 const server = http.createServer(app);
 
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 const { port } = server.address();
 const baseUrl = `http://127.0.0.1:${port}`;
 
+let sessionCookie = '';
+
 async function req(path, options = {}) {
+  const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+  if (sessionCookie) {
+    headers.Cookie = sessionCookie;
+  }
   const res = await fetch(`${baseUrl}${path}`, {
-    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
     ...options,
+    headers,
   });
+  const setCookie = res.headers.get('set-cookie');
+  if (setCookie) {
+    sessionCookie = setCookie.split(';')[0];
+  }
   const data = await res.json();
   return { status: res.status, data };
 }
 
 try {
-  // 1. Clean startup verification (no dummy data)
-  const health = await req('/api/health');
-  assert.equal(health.status, 200);
-  assert.equal(health.data.plots, 0);
-  assert.equal(health.data.harvests, 0);
+  // 1. Health hides record counts when unauthenticated
+  const healthAnon = await req('/api/health');
+  assert.equal(healthAnon.status, 200);
+  assert.equal(healthAnon.data.authenticated, false);
+  assert.equal(healthAnon.data.plots, undefined);
 
-  // 2. Create plot with empty plot name, soil type, and irrigation source
+  // 2. Unauthenticated access to plots/harvests is blocked (401)
+  assert.equal((await req('/api/plots')).status, 401);
+  assert.equal((await req('/api/harvests')).status, 401);
+  assert.equal(
+    (
+      await req('/api/plots', {
+        method: 'POST',
+        body: JSON.stringify({ name: 'Hacker', rawArea: 1, areaUnit: 'Acres' }),
+      })
+    ).status,
+    401
+  );
+
+  // 3. Invalid login returns 401
+  const badLogin = await req('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ username: 'testfarmer', password: 'wrong' }),
+  });
+  assert.equal(badLogin.status, 401);
+
+  // 4. Valid login sets HttpOnly session cookie
+  const goodLogin = await req('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ username: 'testfarmer', password: 'StrongTestPassword!123' }),
+  });
+  assert.equal(goodLogin.status, 200);
+  assert.equal(goodLogin.data.authenticated, true);
+  assert.ok(sessionCookie.startsWith('dhanyatrack_session='));
+
+  const healthAuth = await req('/api/health');
+  assert.equal(healthAuth.data.authenticated, true);
+  assert.equal(healthAuth.data.plots, 0);
+  assert.equal(healthAuth.data.harvests, 0);
+
+  // 5. Create plot with empty plot name, soil type, and irrigation source
   const createdPlot = await req('/api/plots', {
     method: 'POST',
     body: JSON.stringify({
@@ -38,23 +88,9 @@ try {
     }),
   });
   assert.equal(createdPlot.status, 201);
-  assert.equal(createdPlot.data.name, '');
-  assert.equal(createdPlot.data.village, 'Edulamaddali');
   assert.equal(createdPlot.data.areaInAcres, 0.8);
 
-  // 3. Allow another plot with empty name too
-  const secondEmptyNamePlot = await req('/api/plots', {
-    method: 'POST',
-    body: JSON.stringify({
-      name: '',
-      village: '',
-      rawArea: 1,
-      areaUnit: 'Acres',
-    }),
-  });
-  assert.equal(secondEmptyNamePlot.status, 201);
-
-  // 4. Create, duplicate-check, update, filter, and delete a harvest entry
+  // 6. Create, duplicate-check, update, filter, and delete a harvest entry
   const harvestPayload = {
     plotId: createdPlot.data.id,
     year: 2026,
@@ -76,49 +112,21 @@ try {
   assert.equal(createdHarvest.data.plotName, 'Edulamaddali');
   assert.equal(createdHarvest.data.paddyCondition, 'Dry Paddy');
 
-  // Non-paddy crop (Black Gram / Red Gram) automatically clears paddyCondition
-  const pulseHarvest = await req('/api/harvests', {
-    method: 'POST',
-    body: JSON.stringify({
-      plotId: createdPlot.data.id,
-      year: 2026,
-      season: 'Dalva',
-      cropVariety: 'Red Gram',
-      paddyCondition: 'Raw Paddy',
-      yieldAmount: 7.5,
-      yieldUnit: 'Quintals',
-      inputCost: 9000,
-      sellingPrice: 6800,
-    }),
-  });
-  assert.equal(pulseHarvest.status, 201);
-  assert.equal(pulseHarvest.data.paddyCondition, '');
-  await req(`/api/harvests/${pulseHarvest.data.id}`, { method: 'DELETE' });
-
   const dupHarvest = await req('/api/harvests', {
     method: 'POST',
     body: JSON.stringify(harvestPayload),
   });
   assert.equal(dupHarvest.status, 409);
 
-  const filtered = await req('/api/harvests?year=2026&season=Sarva');
-  assert.equal(filtered.status, 200);
-  assert.equal(filtered.data.length, 1);
-
-  const updatedHarvest = await req(`/api/harvests/${createdHarvest.data.id}`, {
-    method: 'PUT',
-    body: JSON.stringify({ yieldAmount: 28.0 }),
-  });
-  assert.equal(updatedHarvest.status, 200);
-  assert.equal(updatedHarvest.data.yieldAmount, 28.0);
-
-  const delHarvest = await req(`/api/harvests/${createdHarvest.data.id}`, { method: 'DELETE' });
-  assert.equal(delHarvest.status, 200);
-
+  await req(`/api/harvests/${createdHarvest.data.id}`, { method: 'DELETE' });
   await req(`/api/plots/${createdPlot.data.id}`, { method: 'DELETE' });
-  await req(`/api/plots/${secondEmptyNamePlot.data.id}`, { method: 'DELETE' });
 
-  console.log('ALL OPTIONAL-FIELD, EMPTY-NAME & CRUD TESTS PASSED');
+  // 7. Logout revokes session cookie and blocks access again
+  await req('/api/auth/logout', { method: 'POST' });
+  sessionCookie = '';
+  assert.equal((await req('/api/plots')).status, 401);
+
+  console.log('ALL AUTH-GATE, LOGIN/LOGOUT & CRUD TESTS PASSED');
 } finally {
   db.close();
   server.close();

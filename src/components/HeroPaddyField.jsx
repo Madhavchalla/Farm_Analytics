@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import gsap from 'gsap';
-import { CloudRain, Plus, Sprout, Sun, Layers, MapPin } from 'lucide-react';
+import { CloudRain, Layers, LogOut, MapPin, Plus, Sprout, Sun } from 'lucide-react';
 
 const STALK_CONFIGS = Array.from({ length: 28 }, (_, i) => {
   const x = 28 + i * 42 + ((i % 3) - 1) * 7;
@@ -29,6 +29,8 @@ export default function HeroPaddyField({
   onSeasonChange,
   totalAcres,
   villageCount,
+  username,
+  onLogout,
   onOpenAddHarvest,
   onOpenAddPlot,
 }) {
@@ -464,6 +466,17 @@ export default function HeroPaddyField({
                 <Plus className="w-5 h-5 stroke-[2.5]" />
                 Add Harvest Entry
               </button>
+              {onLogout && (
+                <button
+                  type="button"
+                  onClick={onLogout}
+                  title={username ? `Signed in as ${username} — Click to logout` : 'Logout'}
+                  className="min-h-[48px] px-3.5 rounded-xl bg-black/30 hover:bg-black/45 border border-white/25 text-white text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer"
+                >
+                  <LogOut className="w-4 h-4" />
+                  Logout
+                </button>
+              )}
             </div>
           </div>
         </div>

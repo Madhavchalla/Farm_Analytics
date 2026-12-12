@@ -9,13 +9,17 @@ import ChartsSection from './components/ChartsSection';
 import LandComparisonGrid from './components/LandComparisonGrid';
 import HarvestLedger from './components/HarvestLedger';
 import HarvestCelebration from './components/HarvestCelebration';
+import SideFieldDecor from './components/SideFieldDecor';
+import LoginScreen from './components/LoginScreen';
 import { HarvestModal, PlotModal } from './components/Modals';
-import { api, loadLocalCache, saveLocalCache } from './services/api';
+import { api, clearLocalCache, loadLocalCache, saveLocalCache } from './services/api';
 import { computeDashboardMetrics, enrichHarvest, getPlotLabel } from './utils/analytics';
 
 gsap.registerPlugin(ScrollTrigger);
 
 export default function App() {
+  const [authStatus, setAuthStatus] = useState('checking'); // 'checking' | 'unauthenticated' | 'authenticated'
+  const [currentUser, setCurrentUser] = useState('');
   const [plots, setPlots] = useState([]);
   const [rawHarvests, setRawHarvests] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -46,6 +50,13 @@ export default function App() {
       setPlots(data.plots);
       setRawHarvests(data.harvests);
     } catch (err) {
+      if (err?.status === 401) {
+        clearLocalCache();
+        setPlots([]);
+        setRawHarvests([]);
+        setAuthStatus('unauthenticated');
+        return;
+      }
       const cached = loadLocalCache();
       if (cached) {
         setPlots(cached.plots);
@@ -60,8 +71,53 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    loadData();
+    let active = true;
+    (async () => {
+      try {
+        const res = await api.me();
+        if (!active) return;
+        if (res?.authenticated) {
+          setCurrentUser(res.username || 'farmer');
+          setAuthStatus('authenticated');
+          await loadData();
+        } else {
+          clearLocalCache();
+          setAuthStatus('unauthenticated');
+          setLoading(false);
+        }
+      } catch {
+        if (!active) return;
+        clearLocalCache();
+        setAuthStatus('unauthenticated');
+        setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
   }, [loadData]);
+
+  const handleLogin = async (username, password) => {
+    const res = await api.login(username, password);
+    setCurrentUser(res.username || username);
+    setAuthStatus('authenticated');
+    setLoading(true);
+    hasAnimatedRef.current = false;
+    await loadData();
+  };
+
+  const handleLogout = async () => {
+    try {
+      await api.logout();
+    } catch {
+      // ignore network error during logout cleanup
+    }
+    clearLocalCache();
+    setPlots([]);
+    setRawHarvests([]);
+    setCurrentUser('');
+    setAuthStatus('unauthenticated');
+  };
 
   // GSAP ScrollTrigger staggered Bento Grid reveal on initial data load
   useEffect(() => {
@@ -217,12 +273,14 @@ export default function App() {
       if (top.plot.areaInAcres < second.plot.areaInAcres) {
         const topLabel = getPlotLabel(top.plot);
         const secondLabel = getPlotLabel(second.plot);
+        const topAreaText = `${top.plot.rawArea} ${top.plot.rawArea === 1 && top.plot.areaUnit === 'Acres' ? 'Acre' : top.plot.areaUnit}`;
+        const secondAreaText = `${second.plot.rawArea} ${second.plot.rawArea === 1 && second.plot.areaUnit === 'Acres' ? 'Acre' : second.plot.areaUnit}`;
         const rateUnit = group.unitConfig.isPaddy ? 'Bags/Acre' : 'Quintals/Acre';
-        return `${group.cropGroup} Productivity Insight: ${topLabel} (${top.plot.rawArea} ${top.plot.areaUnit}) yielded ${top.avgRaw.toFixed(
+        return `${group.cropGroup} Productivity Insight: ${topLabel} (${topAreaText}) yielded ${top.avgRaw.toFixed(
           1
         )} ${rawUnit} vs ${secondLabel}'s ${second.avgRaw.toFixed(
           1
-        )} ${rawUnit} (${second.plot.rawArea} ${second.plot.areaUnit}) — a higher per-acre rate of ${top.avgPerAcre.toFixed(
+        )} ${rawUnit} (${secondAreaText}) — a higher per-acre rate of ${top.avgPerAcre.toFixed(
           1
         )} vs ${second.avgPerAcre.toFixed(1)} ${rateUnit}.`;
       }
@@ -230,15 +288,30 @@ export default function App() {
     return null;
   }, [metrics.cropGroups]);
 
+  if (authStatus === 'checking') {
+    return (
+      <div className="min-h-screen bg-[#F8F7F2] flex items-center justify-center p-6 text-sm font-semibold text-[#4B5563]">
+        Checking session...
+      </div>
+    );
+  }
+
+  if (authStatus !== 'authenticated') {
+    return <LoginScreen onLogin={handleLogin} />;
+  }
+
   return (
-    <div className="min-h-screen bg-[#F8F7F2] text-[#1F2937]">
-      <div ref={mainRef} className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-6">
+    <div className="relative min-h-screen bg-[#F8F7F2] bg-[radial-gradient(ellipse_at_top_left,_rgba(46,125,50,0.07),_transparent_45%),radial-gradient(ellipse_at_top_right,_rgba(245,158,11,0.08),_transparent_45%)] text-[#1F2937]">
+      <SideFieldDecor seasonFilter={seasonFilter} />
+      <div ref={mainRef} className="relative z-10 max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-6">
         {/* Hero Banner + Season Atmosphere Switcher */}
         <HeroPaddyField
           seasonFilter={seasonFilter}
           onSeasonChange={setSeasonFilter}
           totalAcres={metrics.totalAcres}
           villageCount={villageCount}
+          username={currentUser}
+          onLogout={handleLogout}
           onOpenAddHarvest={() => {
             setEditingHarvest(null);
             setHarvestModalOpen(true);
@@ -304,22 +377,20 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setMetricMode('actual')}
-                  className={`min-h-[40px] px-3.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                    metricMode === 'actual'
-                      ? 'bg-[#1B5E20] text-white shadow-xs'
-                      : 'text-[#4B5563] hover:text-[#1F2937]'
-                  }`}
+                  className={`min-h-[40px] px-3.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${metricMode === 'actual'
+                    ? 'bg-[#1B5E20] text-white shadow-xs'
+                    : 'text-[#4B5563] hover:text-[#1F2937]'
+                    }`}
                 >
                   Actual Plot Yield
                 </button>
                 <button
                   type="button"
                   onClick={() => setMetricMode('perAcre')}
-                  className={`min-h-[40px] px-3.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                    metricMode === 'perAcre'
-                      ? 'bg-[#D97706] text-white shadow-xs'
-                      : 'text-[#4B5563] hover:text-[#1F2937]'
-                  }`}
+                  className={`min-h-[40px] px-3.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${metricMode === 'perAcre'
+                    ? 'bg-[#D97706] text-white shadow-xs'
+                    : 'text-[#4B5563] hover:text-[#1F2937]'
+                    }`}
                 >
                   Per-Acre Rate (1 Ac)
                 </button>

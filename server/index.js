@@ -4,22 +4,51 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { initDatabase, computeAreaInAcres } from './db.js';
+import { createAuthMiddleware, loadLocalEnvFile } from './auth.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-export function createApp(dbPath) {
+loadLocalEnvFile();
+
+export function createApp(dbPath, options = {}) {
   const app = express();
   const db = initDatabase(dbPath);
+  const auth = createAuthMiddleware(options.auth);
 
-  app.use(cors());
+  app.set('trust proxy', 1);
+  app.use(
+    cors({
+      origin: process.env.CORS_ORIGIN || true,
+      credentials: true,
+    })
+  );
   app.use(express.json());
 
-  app.get('/api/health', (_req, res) => {
+  app.get('/api/health', (req, res) => {
+    const session = auth.getSession(req);
+    if (!session) {
+      return res.json({ ok: true, database: 'sqlite', authenticated: false });
+    }
     const plotCount = db.prepare('SELECT COUNT(*) AS count FROM plots').get().count;
     const harvestCount = db.prepare('SELECT COUNT(*) AS count FROM harvests').get().count;
-    res.json({ ok: true, database: 'sqlite', plots: plotCount, harvests: harvestCount });
+    res.json({
+      ok: true,
+      database: 'sqlite',
+      authenticated: true,
+      plots: plotCount,
+      harvests: harvestCount,
+    });
   });
+
+  // --- AUTH ---
+  app.get('/api/auth/me', auth.handleMe);
+  app.post('/api/auth/login', auth.handleLogin);
+  app.post('/api/auth/logout', auth.handleLogout);
+
+  // Protect all farm data routes
+  app.use('/api/plots', auth.requireAuth);
+  app.use('/api/harvests', auth.requireAuth);
 
   // --- PLOTS CRUD ---
   app.get('/api/plots', (_req, res) => {
