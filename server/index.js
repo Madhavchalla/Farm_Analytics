@@ -3,7 +3,7 @@ import cors from 'cors';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { initDatabase, computeAreaInAcres, seedInitialData } from './db.js';
+import { initDatabase, computeAreaInAcres } from './db.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -200,6 +200,9 @@ export function createApp(dbPath) {
       `).get(Number(info.lastInsertRowid));
       res.status(201).json(created);
     } catch (err) {
+      if (String(err.message).includes('UNIQUE')) {
+        return res.status(409).json({ error: 'A harvest entry for this plot, year, season, and crop variety already exists' });
+      }
       res.status(400).json({ error: err.message });
     }
   });
@@ -252,6 +255,9 @@ export function createApp(dbPath) {
       `).get(id);
       res.json(updated);
     } catch (err) {
+      if (String(err.message).includes('UNIQUE')) {
+        return res.status(409).json({ error: 'A harvest entry for this plot, year, season, and crop variety already exists' });
+      }
       res.status(400).json({ error: err.message });
     }
   });
@@ -263,20 +269,6 @@ export function createApp(dbPath) {
       return res.status(404).json({ error: 'Harvest record not found' });
     }
     res.json({ deleted: true, id });
-  });
-
-  // Reset to pre-seeded defaults endpoint (helpful for demoing)
-  app.post('/api/reset-demo', (_req, res) => {
-    db.exec('DELETE FROM harvests; DELETE FROM plots;');
-    seedInitialData(db);
-    const plots = db.prepare('SELECT * FROM plots ORDER BY id ASC').all();
-    const harvests = db.prepare(`
-      SELECT h.*, p.name AS plotName, p.village AS plotVillage, p.rawArea, p.areaUnit, p.areaInAcres
-      FROM harvests h
-      JOIN plots p ON p.id = h.plotId
-      ORDER BY h.year DESC, CASE WHEN h.season = 'Dalva' THEN 0 ELSE 1 END ASC, h.id DESC
-    `).all();
-    res.json({ plots, harvests });
   });
 
   // Serve built frontend in production if dist/ exists

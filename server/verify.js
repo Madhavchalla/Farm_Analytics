@@ -19,66 +19,75 @@ async function req(path, options = {}) {
 }
 
 try {
-  // 1. Health & seed verification
+  // 1. Clean startup verification (no dummy data)
   const health = await req('/api/health');
   assert.equal(health.status, 200);
-  assert.equal(health.data.plots, 2);
-  assert.equal(health.data.harvests, 20);
+  assert.equal(health.data.plots, 0);
+  assert.equal(health.data.harvests, 0);
 
-  // 2. Verify pre-loaded plots (80 Cents = 0.80 Acres, 1 Acre = 1.00 Acre)
-  const plotsRes = await req('/api/plots');
-  assert.equal(plotsRes.status, 200);
-  const edula = plotsRes.data.find((p) => p.name === 'Edulamaddali');
-  const busha = plotsRes.data.find((p) => p.name === 'Bushanagulla');
-  assert.ok(edula && busha, 'Both default plots should exist');
-  assert.equal(edula.rawArea, 80);
-  assert.equal(edula.areaUnit, 'Cents');
-  assert.equal(edula.areaInAcres, 0.8);
-  assert.equal(busha.areaInAcres, 1.0);
-
-  // 3. Create new plot in Cents (125 Cents -> 1.25 Acres)
+  // 2. Create plot in Cents (80 Cents -> 0.80 Acres)
   const createdPlot = await req('/api/plots', {
     method: 'POST',
     body: JSON.stringify({
-      name: 'Gudivada West',
-      village: 'Gudivada',
-      rawArea: 125,
+      name: 'Edulamaddali',
+      village: 'Edulamaddali',
+      rawArea: 80,
       areaUnit: 'Cents',
-      soilType: 'Clay Loam',
+      soilType: 'Delta Alluvial Clay Loam',
       irrigationSource: 'Canal',
     }),
   });
   assert.equal(createdPlot.status, 201);
-  assert.equal(createdPlot.data.areaInAcres, 1.25);
+  assert.equal(createdPlot.data.areaInAcres, 0.8);
 
-  // 4. Create, update, filter, and delete a harvest entry
-  const createdHarvest = await req('/api/harvests', {
+  // 3. Duplicate plot name prevention (case-insensitive)
+  const dupPlot = await req('/api/plots', {
     method: 'POST',
     body: JSON.stringify({
-      plotId: createdPlot.data.id,
-      year: 2026,
-      season: 'Sarva',
-      cropVariety: 'Paddy - BPT 5204',
-      yieldAmount: 42.5,
-      yieldUnit: 'Bags (75kg)',
-      inputCost: 29000,
-      sellingPrice: 1950,
-      notes: 'Test entry',
+      name: 'edulamaddali',
+      village: 'Edulamaddali',
+      rawArea: 80,
+      areaUnit: 'Cents',
     }),
   });
+  assert.equal(dupPlot.status, 409);
+
+  // 4. Create, duplicate-check, update, filter, and delete a harvest entry
+  const harvestPayload = {
+    plotId: createdPlot.data.id,
+    year: 2026,
+    season: 'Sarva',
+    cropVariety: 'Paddy - BPT 5204',
+    yieldAmount: 27.6,
+    yieldUnit: 'Bags (75kg)',
+    inputCost: 23200,
+    sellingPrice: 1920,
+    notes: 'Original entry',
+  };
+
+  const createdHarvest = await req('/api/harvests', {
+    method: 'POST',
+    body: JSON.stringify(harvestPayload),
+  });
   assert.equal(createdHarvest.status, 201);
-  assert.equal(createdHarvest.data.plotName, 'Gudivada West');
+  assert.equal(createdHarvest.data.plotName, 'Edulamaddali');
+
+  const dupHarvest = await req('/api/harvests', {
+    method: 'POST',
+    body: JSON.stringify(harvestPayload),
+  });
+  assert.equal(dupHarvest.status, 409);
 
   const filtered = await req('/api/harvests?year=2026&season=Sarva');
   assert.equal(filtered.status, 200);
-  assert.equal(filtered.data.length, 3);
+  assert.equal(filtered.data.length, 1);
 
   const updatedHarvest = await req(`/api/harvests/${createdHarvest.data.id}`, {
     method: 'PUT',
-    body: JSON.stringify({ yieldAmount: 44.0 }),
+    body: JSON.stringify({ yieldAmount: 28.0 }),
   });
   assert.equal(updatedHarvest.status, 200);
-  assert.equal(updatedHarvest.data.yieldAmount, 44.0);
+  assert.equal(updatedHarvest.data.yieldAmount, 28.0);
 
   const delHarvest = await req(`/api/harvests/${createdHarvest.data.id}`, { method: 'DELETE' });
   assert.equal(delHarvest.status, 200);
@@ -86,7 +95,7 @@ try {
   const delPlot = await req(`/api/plots/${createdPlot.data.id}`, { method: 'DELETE' });
   assert.equal(delPlot.status, 200);
 
-  console.log('ALL API & SQLITE TESTS PASSED');
+  console.log('ALL CLEAN-START, DUPLICATE-PREVENTION & CRUD TESTS PASSED');
 } finally {
   db.close();
   server.close();

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { Calendar, Database, Filter, MapPin, RotateCcw, Sparkles } from 'lucide-react';
+import { Calendar, Database, Filter, MapPin, Sparkles } from 'lucide-react';
 import HeroPaddyField from './components/HeroPaddyField';
 import KpiStrip from './components/KpiStrip';
 import ChartsSection from './components/ChartsSection';
@@ -192,19 +192,6 @@ export default function App() {
     await loadData();
   };
 
-  const handleResetDemo = async () => {
-    if (!window.confirm('Restore default Edulamaddali & Bushanagulla 2022–2026 demo records?')) {
-      return;
-    }
-    const data = await api.resetDemo();
-    setPlots(data.plots);
-    setRawHarvests(data.harvests);
-    saveLocalCache(data.plots, data.harvests);
-    setYearFilter('All');
-    setSeasonFilter('All');
-    setPlotFilter('All');
-  };
-
   // Normalization insight callout text
   const normalizationInsight = useMemo(() => {
     if (metrics.plotStats.length < 2) return null;
@@ -331,7 +318,7 @@ export default function App() {
               </select>
             </div>
 
-            {/* Reset Filters / Demo Data */}
+            {/* Reset Filters */}
             <div className="flex gap-2">
               <button
                 type="button"
@@ -343,14 +330,6 @@ export default function App() {
                 className="flex-1 min-h-[48px] px-3 rounded-xl bg-[#F8F7F2] hover:bg-[#EFECE3] border border-[#D8D3C4] text-xs font-bold text-[#1F2937] cursor-pointer"
               >
                 Clear Filters
-              </button>
-              <button
-                type="button"
-                onClick={handleResetDemo}
-                title="Restore pre-seeded default dataset"
-                className="min-h-[48px] min-w-[48px] rounded-xl bg-[#F8F7F2] hover:bg-[#EFECE3] border border-[#D8D3C4] text-[#4B5563] hover:text-[#1F2937] flex items-center justify-center cursor-pointer"
-              >
-                <RotateCcw className="w-4 h-4" />
               </button>
             </div>
           </div>
@@ -403,6 +382,11 @@ export default function App() {
           setEditingHarvest(null);
         }}
         onSubmit={handleSaveHarvest}
+        onOpenAddPlot={() => {
+          setHarvestModalOpen(false);
+          setEditingPlot(null);
+          setPlotModalOpen(true);
+        }}
         plots={plots}
         initialData={editingHarvest}
       />

@@ -16,6 +16,7 @@ export function HarvestModal({
   isOpen,
   onClose,
   onSubmit,
+  onOpenAddPlot,
   plots,
   initialData = null,
 }) {
@@ -162,6 +163,24 @@ export function HarvestModal({
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4 max-h-[82vh] overflow-y-auto">
+          {plots.length === 0 ? (
+            <div className="rounded-2xl bg-[#F8F7F2] border border-[#E5E2D9] p-6 text-center space-y-3">
+              <p className="text-sm font-bold text-[#1F2937]">
+                No land plots registered yet.
+              </p>
+              <p className="text-xs text-[#4B5563]">
+                Register your land plot (in Acres or Cents) first so yields can be normalized per acre.
+              </p>
+              <button
+                type="button"
+                onClick={() => onOpenAddPlot?.()}
+                className="min-h-[48px] px-5 rounded-xl bg-[#1B5E20] hover:bg-[#2E7D32] text-white text-sm font-bold cursor-pointer"
+              >
+                + Register Land Plot First
+              </button>
+            </div>
+          ) : (
+            <>
           {error && (
             <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-800 text-sm font-medium">
               {error}
@@ -369,6 +388,8 @@ export function HarvestModal({
               {saving ? 'Saving...' : initialData ? 'Update Harvest' : 'Save Harvest Log'}
             </button>
           </div>
+            </>
+          )}
         </form>
       </div>
     </div>

@@ -37,7 +37,26 @@ export default function LandComparisonGrid({
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        {plotStats.map((stat, idx) => {
+        {plotStats.length === 0 ? (
+          <div className="md:col-span-2 rounded-2xl bg-white border border-dashed border-[#D8D3C4] p-8 text-center space-y-3">
+            <MapPin className="w-8 h-8 text-[#1B5E20] mx-auto" />
+            <h3 className="font-display text-lg font-bold text-[#1F2937]">
+              No Land Plots Registered Yet
+            </h3>
+            <p className="text-sm text-[#4B5563] max-w-md mx-auto">
+              Add your agricultural plots (in Acres or Cents) to start tracking and normalizing your seasonal yields.
+            </p>
+            <button
+              type="button"
+              onClick={onAddPlot}
+              className="no-print min-h-[48px] px-5 rounded-xl bg-[#1B5E20] hover:bg-[#2E7D32] text-white text-sm font-bold inline-flex items-center gap-2 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              Register Your First Land
+            </button>
+          </div>
+        ) : (
+        plotStats.map((stat, idx) => {
           const {
             plot,
             entries,
@@ -143,7 +162,8 @@ export default function LandComparisonGrid({
               </div>
             </article>
           );
-        })}
+        })
+        )}
       </div>
     </section>
   );

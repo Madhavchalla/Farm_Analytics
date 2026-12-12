@@ -86,8 +86,4 @@ export const api = {
   deleteHarvest(id) {
     return request(`/api/harvests/${id}`, { method: 'DELETE' });
   },
-
-  resetDemo() {
-    return request('/api/reset-demo', { method: 'POST' });
-  },
 };
