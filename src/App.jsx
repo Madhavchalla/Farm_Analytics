@@ -11,7 +11,7 @@ import HarvestLedger from './components/HarvestLedger';
 import HarvestCelebration from './components/HarvestCelebration';
 import SideFieldDecor from './components/SideFieldDecor';
 import LoginScreen from './components/LoginScreen';
-import { HarvestModal, PlotModal } from './components/Modals';
+import { DeleteConfirmModal, HarvestModal, PlotModal } from './components/Modals';
 import { api, clearLocalCache, loadLocalCache, saveLocalCache } from './services/api';
 import { computeDashboardMetrics, enrichHarvest, getPlotLabel } from './utils/analytics';
 
@@ -39,6 +39,7 @@ export default function App() {
   const [editingPlot, setEditingPlot] = useState(null);
   const [celebrationEvent, setCelebrationEvent] = useState(null);
   const [historyOpenSignal, setHistoryOpenSignal] = useState(0);
+  const [deleteTarget, setDeleteTarget] = useState(null); // { type: 'harvest'|'plot', item, title, description }
 
   const mainRef = useRef(null);
   const hasAnimatedRef = useRef(false);
@@ -221,15 +222,12 @@ export default function App() {
     }
   };
 
-  const handleDeleteHarvest = async (row) => {
-    if (!window.confirm(`Delete ${row.year} ${row.season} harvest for ${row.plotName}?`)) {
-      return;
-    }
-    await api.deleteHarvest(row.id);
-    setRawHarvests((prev) => {
-      const next = prev.filter((r) => r.id !== row.id);
-      saveLocalCache(plots, next);
-      return next;
+  const handleDeleteHarvest = (row) => {
+    setDeleteTarget({
+      type: 'harvest',
+      item: row,
+      title: 'Delete Harvest Record',
+      description: `Permanently delete the ${row.year} ${row.season} harvest for ${row.plotName} (${row.cropVariety})?`,
     });
   };
 
@@ -246,20 +244,34 @@ export default function App() {
     }
   };
 
-  const handleDeletePlot = async (plot) => {
+  const handleDeletePlot = (plot) => {
     const label = getPlotLabel(plot);
-    if (
-      !window.confirm(
-        `Delete "${label}" and all of its seasonal harvest records? This cannot be undone.`
-      )
-    ) {
-      return;
+    setDeleteTarget({
+      type: 'plot',
+      item: plot,
+      title: 'Delete Land Plot',
+      description: `Permanently delete "${label}" and all of its seasonal harvest records? This cannot be undone.`,
+    });
+  };
+
+  const handleConfirmDelete = async (password) => {
+    if (!deleteTarget) return;
+    if (deleteTarget.type === 'harvest') {
+      const row = deleteTarget.item;
+      await api.deleteHarvest(row.id, password);
+      setRawHarvests((prev) => {
+        const next = prev.filter((r) => r.id !== row.id);
+        saveLocalCache(plots, next);
+        return next;
+      });
+    } else if (deleteTarget.type === 'plot') {
+      const plot = deleteTarget.item;
+      await api.deletePlot(plot.id, password);
+      if (String(plotFilter) === String(plot.id)) {
+        setPlotFilter('All');
+      }
+      await loadData();
     }
-    await api.deletePlot(plot.id);
-    if (String(plotFilter) === String(plot.id)) {
-      setPlotFilter('All');
-    }
-    await loadData();
   };
 
   // Same-crop productivity insight callout (only compares within the same crop)
@@ -557,6 +569,14 @@ export default function App() {
         }}
         onSubmit={handleSavePlot}
         initialData={editingPlot}
+      />
+
+      <DeleteConfirmModal
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleConfirmDelete}
+        title={deleteTarget?.title}
+        description={deleteTarget?.description}
       />
 
       {/* Harvest Entry Celebration Micro-Interaction */}

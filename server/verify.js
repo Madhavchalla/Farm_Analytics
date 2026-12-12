@@ -118,8 +118,49 @@ try {
   });
   assert.equal(dupHarvest.status, 409);
 
-  await req(`/api/harvests/${createdHarvest.data.id}`, { method: 'DELETE' });
-  await req(`/api/plots/${createdPlot.data.id}`, { method: 'DELETE' });
+  // Delete without password or with wrong password returns 403
+  assert.equal(
+    (await req(`/api/harvests/${createdHarvest.data.id}`, { method: 'DELETE' })).status,
+    403
+  );
+  assert.equal(
+    (
+      await req(`/api/harvests/${createdHarvest.data.id}`, {
+        method: 'DELETE',
+        body: JSON.stringify({ password: 'wrong-password' }),
+      })
+    ).status,
+    403
+  );
+  assert.equal(
+    (
+      await req(`/api/plots/${createdPlot.data.id}`, {
+        method: 'DELETE',
+        body: JSON.stringify({ password: 'wrong-password' }),
+      })
+    ).status,
+    403
+  );
+
+  // Valid password deletes cleanly (200)
+  assert.equal(
+    (
+      await req(`/api/harvests/${createdHarvest.data.id}`, {
+        method: 'DELETE',
+        body: JSON.stringify({ password: 'StrongTestPassword!123' }),
+      })
+    ).status,
+    200
+  );
+  assert.equal(
+    (
+      await req(`/api/plots/${createdPlot.data.id}`, {
+        method: 'DELETE',
+        body: JSON.stringify({ password: 'StrongTestPassword!123' }),
+      })
+    ).status,
+    200
+  );
 
   // 7. Logout revokes session cookie and blocks access again
   await req('/api/auth/logout', { method: 'POST' });

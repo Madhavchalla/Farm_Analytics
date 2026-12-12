@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Calculator, X } from 'lucide-react';
+import { AlertTriangle, Calculator, Eye, EyeOff, Lock, X } from 'lucide-react';
 import {
   formatINR,
   getPlotLabel,
@@ -686,6 +686,138 @@ export function PlotModal({ isOpen, onClose, onSubmit, initialData = null }) {
               className="min-h-[48px] px-6 rounded-xl bg-[#1B5E20] hover:bg-[#2E7D32] disabled:opacity-60 text-white text-sm font-bold shadow-sm cursor-pointer"
             >
               {saving ? 'Saving...' : initialData ? 'Save Changes' : 'Register Land'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+export function DeleteConfirmModal({
+  isOpen,
+  onClose,
+  onConfirm,
+  title = 'Confirm Deletion',
+  description = '',
+}) {
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setPassword('');
+    setShowPassword(false);
+    setError('');
+  }, [isOpen]);
+
+  if (!isOpen) return null;
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    if (!password) {
+      setError('Please enter your password to confirm deletion.');
+      return;
+    }
+
+    setDeleting(true);
+    try {
+      await onConfirm(password);
+      onClose();
+    } catch (err) {
+      setError(err.message || 'Incorrect password. Deletion cancelled.');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 backdrop-blur-xs p-4"
+    >
+      <div className="w-full max-w-md rounded-3xl bg-white border border-[#E5E2D9] shadow-2xl overflow-hidden">
+        <div className="px-6 py-4 bg-red-700 text-white flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <AlertTriangle className="w-5 h-5 shrink-0" />
+            <h2 className="font-display text-lg font-bold">{title}</h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close delete confirmation"
+            className="min-h-[44px] min-w-[44px] rounded-xl hover:bg-white/15 flex items-center justify-center cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          {description && (
+            <p className="text-sm text-[#1F2937] bg-red-50/70 border border-red-200 rounded-xl p-3 font-medium">
+              {description}
+            </p>
+          )}
+
+          {error && (
+            <div
+              role="alert"
+              className="p-3 rounded-xl bg-red-50 border border-red-300 text-red-800 text-sm font-semibold"
+            >
+              {error}
+            </div>
+          )}
+
+          <div>
+            <label
+              htmlFor="delete-confirm-password"
+              className="block text-xs font-bold uppercase tracking-wide text-[#4B5563] mb-1.5"
+            >
+              Enter Password to Delete
+            </label>
+            <div className="relative">
+              <Lock className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                id="delete-confirm-password"
+                type={showPassword ? 'text' : 'password'}
+                autoFocus
+                autoComplete="current-password"
+                placeholder="Enter your password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full min-h-[48px] pl-10 pr-12 rounded-xl bg-[#F8F7F2] border border-[#D8D3C4] text-sm font-semibold text-[#1F2937] focus:outline-none focus:ring-2 focus:ring-red-600"
+                required
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="min-h-[44px] min-w-[44px] absolute right-1 top-1/2 -translate-y-1/2 rounded-lg text-[#6B7280] hover:text-[#1F2937] flex items-center justify-center cursor-pointer"
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+          </div>
+
+          <div className="pt-1 flex items-center justify-end gap-3">
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-h-[48px] px-5 rounded-xl border border-[#D8D3C4] text-sm font-semibold text-[#4B5563] hover:bg-[#F8F7F2] cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={deleting}
+              className="min-h-[48px] px-5 rounded-xl bg-red-700 hover:bg-red-800 disabled:opacity-60 text-white text-sm font-bold shadow-sm cursor-pointer"
+            >
+              {deleting ? 'Deleting...' : 'Confirm Delete'}
             </button>
           </div>
         </form>

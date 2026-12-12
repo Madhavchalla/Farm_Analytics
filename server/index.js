@@ -126,7 +126,7 @@ export function createApp(dbPath, options = {}) {
     }
   });
 
-  app.delete('/api/plots/:id', (req, res) => {
+  app.delete('/api/plots/:id', auth.requireDeletePassword, (req, res) => {
     const id = Number(req.params.id);
     const info = db.prepare('DELETE FROM plots WHERE id = ?').run(id);
     if (info.changes === 0) {
@@ -297,7 +297,7 @@ export function createApp(dbPath, options = {}) {
     }
   });
 
-  app.delete('/api/harvests/:id', (req, res) => {
+  app.delete('/api/harvests/:id', auth.requireDeletePassword, (req, res) => {
     const id = Number(req.params.id);
     const info = db.prepare('DELETE FROM harvests WHERE id = ?').run(id);
     if (info.changes === 0) {

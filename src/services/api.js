@@ -93,8 +93,11 @@ export const api = {
     });
   },
 
-  deletePlot(id) {
-    return request(`/api/plots/${id}`, { method: 'DELETE' });
+  deletePlot(id, password) {
+    return request(`/api/plots/${id}`, {
+      method: 'DELETE',
+      body: JSON.stringify({ password }),
+    });
   },
 
   createHarvest(payload) {
@@ -111,7 +114,10 @@ export const api = {
     });
   },
 
-  deleteHarvest(id) {
-    return request(`/api/harvests/${id}`, { method: 'DELETE' });
+  deleteHarvest(id, password) {
+    return request(`/api/harvests/${id}`, {
+      method: 'DELETE',
+      body: JSON.stringify({ password }),
+    });
   },
 };

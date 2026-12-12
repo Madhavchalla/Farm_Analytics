@@ -40,8 +40,11 @@ function safeEqualText(a, b) {
 export function getAuthConfig(overrides = {}) {
   const username = String(overrides.username ?? process.env.OWNER_USERNAME ?? '').trim();
   const password = String(overrides.password ?? process.env.OWNER_PASSWORD ?? '');
+  const deletePassword = String(
+    overrides.deletePassword ?? process.env.DELETE_PASSWORD ?? password
+  );
   const secret = String(overrides.secret ?? process.env.AUTH_SECRET ?? '');
-  return { username, password, secret };
+  return { username, password, deletePassword, secret };
 }
 
 export function createSessionToken(username, secret) {
@@ -176,5 +179,26 @@ export function createAuthMiddleware(authOverrides = {}) {
     return res.json({ authenticated: false });
   };
 
-  return { getSession, requireAuth, handleMe, handleLogin, handleLogout };
+  const requireDeletePassword = (req, res, next) => {
+    const { deletePassword } = getAuthConfig(authOverrides);
+    const provided = String(
+      req.body?.password ?? req.headers['x-confirm-password'] ?? ''
+    );
+    if (!provided) {
+      return res.status(403).json({ error: 'Password is required to delete records.' });
+    }
+    if (!deletePassword || !safeEqualText(provided, deletePassword)) {
+      return res.status(403).json({ error: 'Incorrect password. Deletion cancelled.' });
+    }
+    next();
+  };
+
+  return {
+    getSession,
+    requireAuth,
+    requireDeletePassword,
+    handleMe,
+    handleLogin,
+    handleLogout,
+  };
 }
