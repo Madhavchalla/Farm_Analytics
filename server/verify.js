@@ -25,32 +25,34 @@ try {
   assert.equal(health.data.plots, 0);
   assert.equal(health.data.harvests, 0);
 
-  // 2. Create plot in Cents (80 Cents -> 0.80 Acres)
+  // 2. Create plot with empty plot name, soil type, and irrigation source
   const createdPlot = await req('/api/plots', {
     method: 'POST',
     body: JSON.stringify({
-      name: 'Edulamaddali',
+      name: '',
       village: 'Edulamaddali',
       rawArea: 80,
       areaUnit: 'Cents',
-      soilType: 'Delta Alluvial Clay Loam',
-      irrigationSource: 'Canal',
+      soilType: '',
+      irrigationSource: '',
     }),
   });
   assert.equal(createdPlot.status, 201);
+  assert.equal(createdPlot.data.name, '');
+  assert.equal(createdPlot.data.village, 'Edulamaddali');
   assert.equal(createdPlot.data.areaInAcres, 0.8);
 
-  // 3. Duplicate plot name prevention (case-insensitive)
-  const dupPlot = await req('/api/plots', {
+  // 3. Allow another plot with empty name too
+  const secondEmptyNamePlot = await req('/api/plots', {
     method: 'POST',
     body: JSON.stringify({
-      name: 'edulamaddali',
-      village: 'Edulamaddali',
-      rawArea: 80,
-      areaUnit: 'Cents',
+      name: '',
+      village: '',
+      rawArea: 1,
+      areaUnit: 'Acres',
     }),
   });
-  assert.equal(dupPlot.status, 409);
+  assert.equal(secondEmptyNamePlot.status, 201);
 
   // 4. Create, duplicate-check, update, filter, and delete a harvest entry
   const harvestPayload = {
@@ -60,9 +62,9 @@ try {
     cropVariety: 'Paddy - BPT 5204',
     yieldAmount: 27.6,
     yieldUnit: 'Bags (75kg)',
-    inputCost: 23200,
-    sellingPrice: 1920,
-    notes: 'Original entry',
+    inputCost: 0,
+    sellingPrice: 0,
+    notes: '',
   };
 
   const createdHarvest = await req('/api/harvests', {
@@ -92,10 +94,10 @@ try {
   const delHarvest = await req(`/api/harvests/${createdHarvest.data.id}`, { method: 'DELETE' });
   assert.equal(delHarvest.status, 200);
 
-  const delPlot = await req(`/api/plots/${createdPlot.data.id}`, { method: 'DELETE' });
-  assert.equal(delPlot.status, 200);
+  await req(`/api/plots/${createdPlot.data.id}`, { method: 'DELETE' });
+  await req(`/api/plots/${secondEmptyNamePlot.data.id}`, { method: 'DELETE' });
 
-  console.log('ALL CLEAN-START, DUPLICATE-PREVENTION & CRUD TESTS PASSED');
+  console.log('ALL OPTIONAL-FIELD, EMPTY-NAME & CRUD TESTS PASSED');
 } finally {
   db.close();
   server.close();

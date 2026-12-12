@@ -13,7 +13,7 @@ import {
 } from 'chart.js';
 import { Bar, Line } from 'react-chartjs-2';
 import { BarChart3, TrendingUp } from 'lucide-react';
-import { formatINR } from '../utils/analytics';
+import { formatINR, getPlotLabel } from '../utils/analytics';
 
 ChartJS.register(
   CategoryScale,
@@ -86,7 +86,7 @@ export default function ChartsSection({ filteredHarvests, plots }) {
       });
 
       return {
-        label: `${plot.name} (${Number(plot.areaInAcres).toFixed(2)} Ac)`,
+        label: `${getPlotLabel(plot)} (${Number(plot.areaInAcres).toFixed(2)} Ac)`,
         data,
         backgroundColor: palette.bg,
         borderColor: palette.border,

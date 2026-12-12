@@ -30,9 +30,6 @@ export function createApp(dbPath) {
   app.post('/api/plots', (req, res) => {
     try {
       const { name, village, rawArea, areaUnit, soilType, irrigationSource, notes } = req.body;
-      if (!name || !String(name).trim()) {
-        return res.status(400).json({ error: 'Plot name is required' });
-      }
       if (areaUnit !== 'Acres' && areaUnit !== 'Cents') {
         return res.status(400).json({ error: 'areaUnit must be Acres or Cents' });
       }
@@ -43,21 +40,18 @@ export function createApp(dbPath) {
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       `);
       const info = stmt.run(
-        String(name).trim(),
-        String(village || name).trim(),
+        String(name ?? '').trim(),
+        String(village ?? '').trim(),
         Number(rawArea),
         areaUnit,
         areaInAcres,
-        String(soilType || 'Alluvial Clay Loam').trim(),
-        String(irrigationSource || 'Canal Irrigation').trim(),
-        String(notes || '').trim()
+        String(soilType ?? '').trim(),
+        String(irrigationSource ?? '').trim(),
+        String(notes ?? '').trim()
       );
       const created = db.prepare('SELECT * FROM plots WHERE id = ?').get(Number(info.lastInsertRowid));
       res.status(201).json(created);
     } catch (err) {
-      if (String(err.message).includes('UNIQUE')) {
-        return res.status(409).json({ error: 'A plot with that name already exists' });
-      }
       res.status(400).json({ error: err.message });
     }
   });
@@ -74,7 +68,6 @@ export function createApp(dbPath) {
       const village = req.body.village !== undefined ? String(req.body.village).trim() : existing.village;
       const rawArea = req.body.rawArea !== undefined ? Number(req.body.rawArea) : existing.rawArea;
       const areaUnit = req.body.areaUnit !== undefined ? req.body.areaUnit : existing.areaUnit;
-      if (!name) return res.status(400).json({ error: 'Plot name cannot be empty' });
       if (areaUnit !== 'Acres' && areaUnit !== 'Cents') {
         return res.status(400).json({ error: 'areaUnit must be Acres or Cents' });
       }
@@ -100,9 +93,6 @@ export function createApp(dbPath) {
       const updated = db.prepare('SELECT * FROM plots WHERE id = ?').get(id);
       res.json(updated);
     } catch (err) {
-      if (String(err.message).includes('UNIQUE')) {
-        return res.status(409).json({ error: 'A plot with that name already exists' });
-      }
       res.status(400).json({ error: err.message });
     }
   });
@@ -137,7 +127,8 @@ export function createApp(dbPath) {
 
     const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
     const rows = db.prepare(`
-      SELECT h.*, p.name AS plotName, p.village AS plotVillage, p.rawArea, p.areaUnit, p.areaInAcres
+      SELECT h.*, COALESCE(NULLIF(p.name, ''), NULLIF(p.village, ''), 'Plot #' || p.id) AS plotName,
+             p.village AS plotVillage, p.rawArea, p.areaUnit, p.areaInAcres
       FROM harvests h
       JOIN plots p ON p.id = h.plotId
       ${where}
@@ -193,7 +184,8 @@ export function createApp(dbPath) {
       );
 
       const created = db.prepare(`
-        SELECT h.*, p.name AS plotName, p.village AS plotVillage, p.rawArea, p.areaUnit, p.areaInAcres
+        SELECT h.*, COALESCE(NULLIF(p.name, ''), NULLIF(p.village, ''), 'Plot #' || p.id) AS plotName,
+               p.village AS plotVillage, p.rawArea, p.areaUnit, p.areaInAcres
         FROM harvests h
         JOIN plots p ON p.id = h.plotId
         WHERE h.id = ?
@@ -248,7 +240,8 @@ export function createApp(dbPath) {
       `).run(plotId, year, season, cropVariety, yieldAmount, yieldUnit, inputCost, sellingPrice, notes, id);
 
       const updated = db.prepare(`
-        SELECT h.*, p.name AS plotName, p.village AS plotVillage, p.rawArea, p.areaUnit, p.areaInAcres
+        SELECT h.*, COALESCE(NULLIF(p.name, ''), NULLIF(p.village, ''), 'Plot #' || p.id) AS plotName,
+               p.village AS plotVillage, p.rawArea, p.areaUnit, p.areaInAcres
         FROM harvests h
         JOIN plots p ON p.id = h.plotId
         WHERE h.id = ?

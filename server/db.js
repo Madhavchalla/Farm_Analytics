@@ -29,13 +29,13 @@ export function initDatabase(dbPath = DB_PATH) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS plots (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      name TEXT NOT NULL UNIQUE COLLATE NOCASE,
-      village TEXT NOT NULL,
+      name TEXT NOT NULL DEFAULT '',
+      village TEXT NOT NULL DEFAULT '',
       rawArea REAL NOT NULL,
       areaUnit TEXT NOT NULL CHECK (areaUnit IN ('Acres', 'Cents')),
       areaInAcres REAL NOT NULL,
-      soilType TEXT NOT NULL DEFAULT 'Alluvial Clay Loam',
-      irrigationSource TEXT NOT NULL DEFAULT 'Canal Irrigation',
+      soilType TEXT NOT NULL DEFAULT '',
+      irrigationSource TEXT NOT NULL DEFAULT '',
       notes TEXT DEFAULT '',
       createdAt TEXT NOT NULL DEFAULT (datetime('now')),
       updatedAt TEXT NOT NULL DEFAULT (datetime('now'))
@@ -49,8 +49,8 @@ export function initDatabase(dbPath = DB_PATH) {
       cropVariety TEXT NOT NULL COLLATE NOCASE,
       yieldAmount REAL NOT NULL,
       yieldUnit TEXT NOT NULL CHECK (yieldUnit IN ('Bags (75kg)', 'Quintals')),
-      inputCost REAL NOT NULL,
-      sellingPrice REAL NOT NULL,
+      inputCost REAL NOT NULL DEFAULT 0,
+      sellingPrice REAL NOT NULL DEFAULT 0,
       notes TEXT DEFAULT '',
       createdAt TEXT NOT NULL DEFAULT (datetime('now')),
       updatedAt TEXT NOT NULL DEFAULT (datetime('now')),

@@ -1,7 +1,7 @@
 import React from 'react';
 import { Award, CloudRain, IndianRupee, Sprout, Sun, TrendingDown, TrendingUp } from 'lucide-react';
 import AnimatedCounter from './AnimatedCounter';
-import { formatAreaDisplay, formatINR } from '../utils/analytics';
+import { formatAreaDisplay, formatINR, getPlotLabel } from '../utils/analytics';
 
 export default function KpiStrip({ metrics }) {
   const {
@@ -67,7 +67,7 @@ export default function KpiStrip({ metrics }) {
               Top Performing Land
             </p>
             <h2 className="mt-2 text-2xl font-extrabold text-[#1B5E20] truncate">
-              {topPlot ? topPlot.plot.name : 'No Data'}
+              {topPlot ? getPlotLabel(topPlot.plot) : 'No Data'}
             </h2>
             {topPlot && (
               <p className="text-xs font-semibold text-[#6B7280] mt-0.5">

@@ -16,6 +16,15 @@ export function normalizeYieldToQuintals(yieldAmount, yieldUnit) {
   return yieldUnit === 'Quintals' ? amt : amt * QUINTAL_PER_BAG;
 }
 
+export function getPlotLabel(plot) {
+  if (!plot) return 'Unknown Plot';
+  const name = String(plot.name ?? '').trim();
+  if (name) return name;
+  const village = String(plot.village ?? '').trim();
+  if (village) return village;
+  return plot.id ? `Plot #${plot.id}` : 'Unnamed Plot';
+}
+
 export function enrichHarvest(harvest, plotsById) {
   const plot = plotsById[harvest.plotId];
   const areaInAcres = Number(harvest.areaInAcres ?? plot?.areaInAcres ?? 1);
@@ -31,7 +40,7 @@ export function enrichHarvest(harvest, plotsById) {
 
   return {
     ...harvest,
-    plotName: harvest.plotName || plot?.name || 'Unknown Plot',
+    plotName: harvest.plotName || getPlotLabel(plot),
     plotVillage: harvest.plotVillage || plot?.village || '',
     rawArea: harvest.rawArea ?? plot?.rawArea ?? areaInAcres,
     areaUnit: harvest.areaUnit ?? plot?.areaUnit ?? 'Acres',

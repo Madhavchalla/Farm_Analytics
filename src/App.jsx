@@ -10,7 +10,7 @@ import HarvestLedger from './components/HarvestLedger';
 import HarvestCelebration from './components/HarvestCelebration';
 import { HarvestModal, PlotModal } from './components/Modals';
 import { api, loadLocalCache, saveLocalCache } from './services/api';
-import { computeDashboardMetrics, enrichHarvest } from './utils/analytics';
+import { computeDashboardMetrics, enrichHarvest, getPlotLabel } from './utils/analytics';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -178,9 +178,10 @@ export default function App() {
   };
 
   const handleDeletePlot = async (plot) => {
+    const label = getPlotLabel(plot);
     if (
       !window.confirm(
-        `Delete "${plot.name}" and all of its seasonal harvest records? This cannot be undone.`
+        `Delete "${label}" and all of its seasonal harvest records? This cannot be undone.`
       )
     ) {
       return;
@@ -202,11 +203,13 @@ export default function App() {
     const top = byNorm[0];
     const second = byNorm[1];
     if (top.plot.areaInAcres < second.plot.areaInAcres) {
-      return `Normalization Insight: Even though ${top.plot.name} (${top.plot.rawArea} ${top.plot.areaUnit} = ${top.plot.areaInAcres.toFixed(
+      const topLabel = getPlotLabel(top.plot);
+      const secondLabel = getPlotLabel(second.plot);
+      return `Normalization Insight: Even though ${topLabel} (${top.plot.rawArea} ${top.plot.areaUnit} = ${top.plot.areaInAcres.toFixed(
         2
-      )} Ac) averages ${top.avgRawBags.toFixed(1)} raw bags vs ${second.plot.name}'s ${second.avgRawBags.toFixed(
+      )} Ac) averages ${top.avgRawBags.toFixed(1)} raw bags vs ${secondLabel}'s ${second.avgRawBags.toFixed(
         1
-      )} raw bags, ${top.plot.name} leads per-acre productivity at ${top.avgNormalizedBagsPerAcre.toFixed(
+      )} raw bags, ${topLabel} leads per-acre productivity at ${top.avgNormalizedBagsPerAcre.toFixed(
         1
       )} vs ${second.avgNormalizedBagsPerAcre.toFixed(1)} Bags/Acre!`;
     }
@@ -312,7 +315,7 @@ export default function App() {
                 <option value="All">All Lands ({plots.length})</option>
                 {plots.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.name} ({Number(p.areaInAcres).toFixed(2)} Ac)
+                    {getPlotLabel(p)} ({Number(p.areaInAcres).toFixed(2)} Ac)
                   </option>
                 ))}
               </select>

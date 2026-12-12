@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Calculator, X } from 'lucide-react';
-import { formatINR, normalizeYieldToBags, toAcres } from '../utils/analytics';
+import { formatINR, getPlotLabel, normalizeYieldToBags, toAcres } from '../utils/analytics';
 
 const COMMON_CROPS = [
   'Paddy - BPT 5204',
@@ -63,7 +63,7 @@ export function HarvestModal({
         yieldAmount: '',
         yieldUnit: 'Bags (75kg)',
         inputCost: '',
-        sellingPrice: '1900',
+        sellingPrice: '',
         notes: '',
       });
     }
@@ -199,7 +199,7 @@ export function HarvestModal({
               >
                 {plots.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.name} ({Number(p.areaInAcres).toFixed(2)} Acres)
+                    {getPlotLabel(p)} ({Number(p.areaInAcres).toFixed(2)} Acres)
                   </option>
                 ))}
               </select>
@@ -312,7 +312,7 @@ export function HarvestModal({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-bold uppercase tracking-wide text-[#4B5563] mb-1.5">
-                Input Cost (₹)
+                Input Cost (₹) (Optional)
               </label>
               <input
                 type="number"
@@ -322,13 +322,12 @@ export function HarvestModal({
                 value={form.inputCost}
                 onChange={(e) => setForm({ ...form, inputCost: e.target.value })}
                 className="w-full min-h-[48px] px-3.5 rounded-xl bg-[#F8F7F2] border border-[#D8D3C4] text-sm font-semibold text-[#1F2937]"
-                required
               />
             </div>
 
             <div>
               <label className="block text-xs font-bold uppercase tracking-wide text-[#4B5563] mb-1.5">
-                Selling Price / {form.yieldUnit === 'Quintals' ? 'Quintal' : 'Bag'} (₹)
+                Selling Price / {form.yieldUnit === 'Quintals' ? 'Quintal' : 'Bag'} (₹) (Optional)
               </label>
               <input
                 type="number"
@@ -338,7 +337,6 @@ export function HarvestModal({
                 value={form.sellingPrice}
                 onChange={(e) => setForm({ ...form, sellingPrice: e.target.value })}
                 className="w-full min-h-[48px] px-3.5 rounded-xl bg-[#F8F7F2] border border-[#D8D3C4] text-sm font-semibold text-[#1F2937]"
-                required
               />
             </div>
           </div>
@@ -402,8 +400,8 @@ export function PlotModal({ isOpen, onClose, onSubmit, initialData = null }) {
     village: '',
     rawArea: '',
     areaUnit: 'Cents',
-    soilType: 'Delta Alluvial Clay Loam',
-    irrigationSource: 'Canal Irrigation',
+    soilType: '',
+    irrigationSource: '',
     notes: '',
   });
   const [saving, setSaving] = useState(false);
@@ -414,12 +412,12 @@ export function PlotModal({ isOpen, onClose, onSubmit, initialData = null }) {
     setError('');
     if (initialData) {
       setForm({
-        name: initialData.name,
-        village: initialData.village,
+        name: initialData.name || '',
+        village: initialData.village || '',
         rawArea: String(initialData.rawArea),
         areaUnit: initialData.areaUnit,
-        soilType: initialData.soilType || 'Delta Alluvial Clay Loam',
-        irrigationSource: initialData.irrigationSource || 'Canal Irrigation',
+        soilType: initialData.soilType || '',
+        irrigationSource: initialData.irrigationSource || '',
         notes: initialData.notes || '',
       });
     } else {
@@ -428,8 +426,8 @@ export function PlotModal({ isOpen, onClose, onSubmit, initialData = null }) {
         village: '',
         rawArea: '',
         areaUnit: 'Cents',
-        soilType: 'Delta Alluvial Clay Loam',
-        irrigationSource: 'Canal Irrigation',
+        soilType: '',
+        irrigationSource: '',
         notes: '',
       });
     }
@@ -442,10 +440,6 @@ export function PlotModal({ isOpen, onClose, onSubmit, initialData = null }) {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
-    if (!form.name.trim()) {
-      setError('Plot name is required.');
-      return;
-    }
     if (!Number(form.rawArea) || Number(form.rawArea) <= 0) {
       setError('Area must be greater than 0.');
       return;
@@ -456,7 +450,7 @@ export function PlotModal({ isOpen, onClose, onSubmit, initialData = null }) {
       await onSubmit(
         {
           name: form.name.trim(),
-          village: form.village.trim() || form.name.trim(),
+          village: form.village.trim(),
           rawArea: Number(form.rawArea),
           areaUnit: form.areaUnit,
           soilType: form.soilType.trim(),
@@ -484,7 +478,7 @@ export function PlotModal({ isOpen, onClose, onSubmit, initialData = null }) {
         <div className="px-6 py-4 bg-[#1B5E20] text-white flex items-center justify-between">
           <div>
             <h2 className="font-display text-lg font-bold">
-              {initialData ? `Edit Plot: ${initialData.name}` : 'Register Agricultural Land'}
+              {initialData ? `Edit Plot: ${getPlotLabel(initialData)}` : 'Register Agricultural Land'}
             </h2>
             <p className="text-xs text-emerald-100">
               Supports Acres or Cents (1 Acre = 100 Cents)
@@ -510,7 +504,7 @@ export function PlotModal({ isOpen, onClose, onSubmit, initialData = null }) {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-bold uppercase tracking-wide text-[#4B5563] mb-1.5">
-                Plot Name
+                Plot Name (Optional)
               </label>
               <input
                 type="text"
@@ -518,13 +512,12 @@ export function PlotModal({ isOpen, onClose, onSubmit, initialData = null }) {
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
                 className="w-full min-h-[48px] px-3.5 rounded-xl bg-[#F8F7F2] border border-[#D8D3C4] text-sm font-semibold text-[#1F2937]"
-                required
               />
             </div>
 
             <div>
               <label className="block text-xs font-bold uppercase tracking-wide text-[#4B5563] mb-1.5">
-                Village Name
+                Village Name (Optional)
               </label>
               <input
                 type="text"
@@ -578,10 +571,11 @@ export function PlotModal({ isOpen, onClose, onSubmit, initialData = null }) {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-bold uppercase tracking-wide text-[#4B5563] mb-1.5">
-                Soil Type
+                Soil Type (Optional)
               </label>
               <input
                 type="text"
+                placeholder="e.g. Alluvial Clay Loam"
                 value={form.soilType}
                 onChange={(e) => setForm({ ...form, soilType: e.target.value })}
                 className="w-full min-h-[48px] px-3.5 rounded-xl bg-[#F8F7F2] border border-[#D8D3C4] text-sm text-[#1F2937]"
@@ -590,10 +584,11 @@ export function PlotModal({ isOpen, onClose, onSubmit, initialData = null }) {
 
             <div>
               <label className="block text-xs font-bold uppercase tracking-wide text-[#4B5563] mb-1.5">
-                Irrigation Source
+                Irrigation Source (Optional)
               </label>
               <input
                 type="text"
+                placeholder="e.g. Canal / Borewell"
                 value={form.irrigationSource}
                 onChange={(e) => setForm({ ...form, irrigationSource: e.target.value })}
                 className="w-full min-h-[48px] px-3.5 rounded-xl bg-[#F8F7F2] border border-[#D8D3C4] text-sm text-[#1F2937]"

@@ -1,7 +1,7 @@
 import React from 'react';
 import { Droplets, Edit3, MapPin, Plus, Sprout, Trash2 } from 'lucide-react';
 import PaddyGrowthMeter from './PaddyGrowthMeter';
-import { formatAreaDisplay, formatINR } from '../utils/analytics';
+import { formatAreaDisplay, formatINR, getPlotLabel } from '../utils/analytics';
 
 export default function LandComparisonGrid({
   plotStats,
@@ -80,7 +80,7 @@ export default function LandComparisonGrid({
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="font-display text-lg font-bold text-[#1F2937] flex items-center gap-1.5">
                       <MapPin className="w-4 h-4 text-[#1B5E20]" />
-                      {plot.name}
+                      {getPlotLabel(plot)}
                     </h3>
                     {isLeader && (
                       <span className="text-[11px] font-bold uppercase tracking-wide px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">
@@ -89,7 +89,8 @@ export default function LandComparisonGrid({
                     )}
                   </div>
                   <p className="text-xs font-semibold text-[#1B5E20] mt-1">
-                    {formatAreaDisplay(plot)} • Village: {plot.village}
+                    {formatAreaDisplay(plot)}
+                    {plot.village ? ` • Village: ${plot.village}` : ''}
                   </p>
                 </div>
 
@@ -97,7 +98,7 @@ export default function LandComparisonGrid({
                   <button
                     type="button"
                     onClick={() => onEditPlot(plot)}
-                    title={`Edit ${plot.name}`}
+                    title={`Edit ${getPlotLabel(plot)}`}
                     className="min-h-[48px] min-w-[48px] rounded-xl border border-[#E5E2D9] hover:bg-[#F8F7F2] text-[#4B5563] hover:text-[#1F2937] flex items-center justify-center transition-colors cursor-pointer"
                   >
                     <Edit3 className="w-4 h-4" />
@@ -105,7 +106,7 @@ export default function LandComparisonGrid({
                   <button
                     type="button"
                     onClick={() => onDeletePlot(plot)}
-                    title={`Delete ${plot.name}`}
+                    title={`Delete ${getPlotLabel(plot)}`}
                     className="min-h-[48px] min-w-[48px] rounded-xl border border-[#E5E2D9] hover:bg-red-50 text-[#6B7280] hover:text-red-700 flex items-center justify-center transition-colors cursor-pointer"
                   >
                     <Trash2 className="w-4 h-4" />
@@ -144,16 +145,22 @@ export default function LandComparisonGrid({
 
               {/* Soil, Water & Best Crop Notes */}
               <div className="mt-4 pt-3.5 border-t border-[#F1EFE7] space-y-1.5 text-xs text-[#4B5563]">
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                  <span className="inline-flex items-center gap-1.5 font-medium">
-                    <Sprout className="w-3.5 h-3.5 text-[#2E7D32]" />
-                    <strong className="text-[#1F2937]">Soil:</strong> {plot.soilType}
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 font-medium">
-                    <Droplets className="w-3.5 h-3.5 text-sky-700" />
-                    <strong className="text-[#1F2937]">Water:</strong> {plot.irrigationSource}
-                  </span>
-                </div>
+                {(plot.soilType || plot.irrigationSource) && (
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                    {plot.soilType && (
+                      <span className="inline-flex items-center gap-1.5 font-medium">
+                        <Sprout className="w-3.5 h-3.5 text-[#2E7D32]" />
+                        <strong className="text-[#1F2937]">Soil:</strong> {plot.soilType}
+                      </span>
+                    )}
+                    {plot.irrigationSource && (
+                      <span className="inline-flex items-center gap-1.5 font-medium">
+                        <Droplets className="w-3.5 h-3.5 text-sky-700" />
+                        <strong className="text-[#1F2937]">Water:</strong> {plot.irrigationSource}
+                      </span>
+                    )}
+                  </div>
+                )}
                 <p>
                   <strong className="text-[#1F2937]">Top Performing Variety:</strong>{' '}
                   <span className="text-[#1B5E20] font-semibold">{bestVariety}</span>
