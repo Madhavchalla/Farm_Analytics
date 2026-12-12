@@ -5,6 +5,53 @@ export function isPaddyCrop(cropVariety) {
   return /paddy/i.test(String(cropVariety || ''));
 }
 
+export function getCropGroupKey(cropVariety) {
+  const raw = String(cropVariety || '').trim();
+  if (isPaddyCrop(raw)) return 'Paddy';
+  return raw || 'Other Crop';
+}
+
+export function getCropUnitConfig(cropGroupKey, records = [], metricMode = 'actual') {
+  const isPaddy = isPaddyCrop(cropGroupKey);
+  const isPerAcre = metricMode === 'perAcre';
+
+  if (isPaddy) {
+    return {
+      cropGroup: cropGroupKey,
+      isPaddy: true,
+      useBags: true,
+      isPerAcre,
+      unitLabel: isPerAcre ? 'Bags/Acre' : 'Bags (75kg)',
+      shortUnit: isPerAcre ? 'B/Ac' : 'Bags',
+      rawShort: 'Bags',
+      chartAxisLabel: isPerAcre
+        ? 'Normalized Yield (75kg Bags / Acre)'
+        : 'Actual Harvest Yield (75kg Bags)',
+      benchmark: 40,
+    };
+  }
+
+  const vals = records.map((r) =>
+    isPerAcre ? r.yieldPerAcreQuintals || 0 : r.yieldQuintals || 0
+  );
+  const peakQtl = vals.length ? Math.max(8, ...vals) : 10;
+  const benchmark = peakQtl > 10 ? Math.ceil(peakQtl / 5) * 5 : 10;
+
+  return {
+    cropGroup: cropGroupKey,
+    isPaddy: false,
+    useBags: false,
+    isPerAcre,
+    unitLabel: isPerAcre ? 'Quintals/Acre' : 'Quintals',
+    shortUnit: isPerAcre ? 'Qtl/Ac' : 'Qtl',
+    rawShort: 'Qtl',
+    chartAxisLabel: isPerAcre
+      ? 'Normalized Yield (Quintals / Acre)'
+      : 'Actual Harvest Yield (Quintals)',
+    benchmark,
+  };
+}
+
 export function toAcres(rawArea, areaUnit) {
   const n = Number(rawArea) || 0;
   return areaUnit === 'Cents' ? n / 100 : n;
@@ -29,12 +76,22 @@ export function getPlotLabel(plot) {
   return plot.id ? `Plot #${plot.id}` : 'Unnamed Plot';
 }
 
+export function formatShortArea(rawArea, areaUnit, areaInAcres) {
+  if (areaUnit === 'Cents') {
+    return `${Number(rawArea)} Cents`;
+  }
+  const ac = Number(areaInAcres ?? rawArea);
+  return `${ac} ${ac === 1 ? 'Acre' : 'Acres'}`;
+}
+
 export function enrichHarvest(harvest, plotsById) {
   const plot = plotsById[harvest.plotId];
   const areaInAcres = Number(harvest.areaInAcres ?? plot?.areaInAcres ?? 1);
+  const rawArea = Number(harvest.rawArea ?? plot?.rawArea ?? areaInAcres);
+  const areaUnit = harvest.areaUnit ?? plot?.areaUnit ?? 'Acres';
   const isPaddy = isPaddyCrop(harvest.cropVariety);
+  const cropGroup = getCropGroupKey(harvest.cropVariety);
 
-  // Only convert to 75kg Paddy Bags when the crop is Paddy; pulses/other crops stay in Quintals/kg
   const yieldQuintals = normalizeYieldToQuintals(harvest.yieldAmount, harvest.yieldUnit);
   const yieldKg = yieldQuintals * 100;
   const yieldBags = isPaddy
@@ -55,11 +112,13 @@ export function enrichHarvest(harvest, plotsById) {
   return {
     ...harvest,
     isPaddy,
+    cropGroup,
     plotName: harvest.plotName || getPlotLabel(plot),
     plotVillage: harvest.plotVillage || plot?.village || '',
-    rawArea: harvest.rawArea ?? plot?.rawArea ?? areaInAcres,
-    areaUnit: harvest.areaUnit ?? plot?.areaUnit ?? 'Acres',
+    rawArea,
+    areaUnit,
     areaInAcres,
+    plotSizeShort: formatShortArea(rawArea, areaUnit, areaInAcres),
     yieldBags,
     yieldQuintals,
     yieldKg,
@@ -70,60 +129,6 @@ export function enrichHarvest(harvest, plotsById) {
     netProfit,
     netProfitPerAcre,
     roiPct,
-  };
-}
-
-export function resolveDisplayMode(records) {
-  if (!records || records.length === 0) {
-    return {
-      mode: 'paddy',
-      useBags: true,
-      unitLabel: 'Bags/Acre',
-      shortUnit: 'B/Ac',
-      chartAxisLabel: 'Normalized Yield (75kg Bags / Acre)',
-      benchmark: 40,
-      isMixed: false,
-    };
-  }
-
-  const allPaddy = records.every((r) => r.isPaddy);
-  const allNonPaddy = records.every((r) => !r.isPaddy);
-
-  if (allPaddy) {
-    return {
-      mode: 'paddy',
-      useBags: true,
-      unitLabel: 'Bags/Acre',
-      shortUnit: 'B/Ac',
-      chartAxisLabel: 'Normalized Yield (75kg Bags / Acre)',
-      benchmark: 40,
-      isMixed: false,
-    };
-  }
-
-  if (allNonPaddy) {
-    const peakQtl = Math.max(8, ...records.map((r) => r.yieldPerAcreQuintals || 0));
-    const benchmark = peakQtl > 10 ? Math.ceil(peakQtl / 5) * 5 : 10;
-    return {
-      mode: 'pulses',
-      useBags: false,
-      unitLabel: 'Quintals/Acre',
-      shortUnit: 'Qtl/Ac',
-      chartAxisLabel: 'Normalized Yield (Quintals / Acre)',
-      benchmark,
-      isMixed: false,
-    };
-  }
-
-  // Mixed Paddy + Pulses: use universal Quintals (100 kg) per Acre so weights are comparable
-  return {
-    mode: 'mixed',
-    useBags: false,
-    unitLabel: 'Quintals/Acre',
-    shortUnit: 'Qtl/Ac',
-    chartAxisLabel: 'Normalized Yield (Quintals / Acre — All Crops)',
-    benchmark: 30,
-    isMixed: true,
   };
 }
 
@@ -139,19 +144,217 @@ export function getRawValue(row, useBags) {
   return useBags && row.yieldBags !== null ? row.yieldBags : row.yieldQuintals;
 }
 
-export function computeDashboardMetrics(filteredHarvests, allHarvests, plots) {
-  const totalAcres = plots.reduce((sum, p) => sum + Number(p.areaInAcres || 0), 0);
-  const displayMode = resolveDisplayMode(filteredHarvests);
-  const { useBags } = displayMode;
+export function getDisplayValue(row, useBags, metricMode = 'actual') {
+  return metricMode === 'perAcre'
+    ? getNormalizedValue(row, useBags)
+    : getRawValue(row, useBags);
+}
+
+/**
+ * Computes completely independent metrics for a single crop group (e.g. Paddy OR Black Gram).
+ */
+export function computeSingleCropMetrics(
+  cropGroup,
+  cropRecords,
+  allCropRecords,
+  plots,
+  metricMode = 'actual'
+) {
+  const unitConfig = getCropUnitConfig(cropGroup, cropRecords, metricMode);
+  const { useBags } = unitConfig;
 
   const avgOf = (rows) => {
     if (!rows.length) return 0;
-    return rows.reduce((sum, r) => sum + getNormalizedValue(r, useBags), 0) / rows.length;
+    return (
+      rows.reduce((sum, r) => sum + getDisplayValue(r, useBags, metricMode), 0) /
+      rows.length
+    );
   };
 
-  const count = filteredHarvests.length;
-  const avgYieldPerAcre = avgOf(filteredHarvests);
+  const avgYield = avgOf(cropRecords);
 
+  const years = [...new Set(cropRecords.map((h) => h.year))].sort((a, b) => a - b);
+  let yoyGrowthPct = null;
+  let yoyLabel = 'Single-year data';
+
+  if (years.length >= 2) {
+    const latestYear = years[years.length - 1];
+    const prevYear = years[years.length - 2];
+    const latestAvg = avgOf(cropRecords.filter((h) => h.year === latestYear));
+    const prevAvg = avgOf(cropRecords.filter((h) => h.year === prevYear));
+    if (prevAvg > 0) {
+      yoyGrowthPct = ((latestAvg - prevAvg) / prevAvg) * 100;
+      yoyLabel = `${latestYear} vs ${prevYear}`;
+    }
+  } else if (years.length === 1) {
+    const targetYear = years[0];
+    const prevYear = targetYear - 1;
+    const prevRecords = allCropRecords.filter((h) => h.year === prevYear);
+    if (prevRecords.length > 0) {
+      const prevAvg = avgOf(prevRecords);
+      if (prevAvg > 0) {
+        yoyGrowthPct = ((avgYield - prevAvg) / prevAvg) * 100;
+        yoyLabel = `${targetYear} vs ${prevYear}`;
+      }
+    }
+  }
+
+  const plotComparisons = plots
+    .map((plot) => {
+      const rows = cropRecords.filter((h) => h.plotId === plot.id);
+      if (!rows.length) return null;
+      const avgVal = avgOf(rows);
+      const avgRaw = rows.reduce((s, r) => s + getRawValue(r, useBags), 0) / rows.length;
+      const avgPerAcre =
+        rows.reduce((s, r) => s + getNormalizedValue(r, useBags), 0) / rows.length;
+      const avgProfitPerAcre =
+        rows.reduce((s, r) => s + r.netProfitPerAcre, 0) / rows.length;
+      const bestRow = rows.reduce(
+        (best, cur) =>
+          !best ||
+          getDisplayValue(cur, useBags, metricMode) >
+            getDisplayValue(best, useBags, metricMode)
+            ? cur
+            : best,
+        null
+      );
+      return {
+        plot,
+        entries: rows.length,
+        avgValue: avgVal,
+        avgRaw,
+        avgPerAcre,
+        avgProfitPerAcre,
+        bestVariety: bestRow?.cropVariety || '—',
+        peakValue: bestRow ? getDisplayValue(bestRow, useBags, metricMode) : 0,
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => b.avgValue - a.avgValue);
+
+  const topPlot = plotComparisons[0] || null;
+  const runnerUpPlot = plotComparisons[1] || null;
+  const topPlotLead =
+    topPlot && runnerUpPlot ? topPlot.avgValue - runnerUpPlot.avgValue : 0;
+
+  const highestRecord = cropRecords.reduce(
+    (best, cur) =>
+      !best ||
+      getDisplayValue(cur, useBags, metricMode) >
+        getDisplayValue(best, useBags, metricMode)
+        ? cur
+        : best,
+    null
+  );
+
+  return {
+    cropGroup,
+    unitConfig,
+    records: cropRecords,
+    avgYield,
+    yoyGrowthPct,
+    yoyLabel,
+    plotComparisons,
+    topPlot,
+    runnerUpPlot,
+    topPlotLead,
+    highestYieldYear: highestRecord
+      ? {
+          year: highestRecord.year,
+          season: highestRecord.season,
+          plotName: highestRecord.plotName,
+          plotSizeShort: highestRecord.plotSizeShort,
+          cropVariety: highestRecord.cropVariety,
+          paddyCondition: highestRecord.paddyCondition || '',
+          displayValue: getDisplayValue(highestRecord, useBags, metricMode),
+          actualValue: getRawValue(highestRecord, useBags),
+          perAcreValue: getNormalizedValue(highestRecord, useBags),
+        }
+      : null,
+  };
+}
+
+/**
+ * Computes the 4-category cumulative yield totals:
+ * 1) Total Paddy Yield
+ * 2) Total Black Gram (or secondary pulse/crop) Yield
+ * 3) Location totals per plot (independent per crop, zero cross-crop mixing)
+ */
+export function computeCategoryTotals(filteredHarvests, plots) {
+  const paddyRows = filteredHarvests.filter((h) => h.isPaddy);
+  const paddyTotalBags = paddyRows.reduce((s, r) => s + (r.yieldBags || 0), 0);
+  const paddyTotalQtl = paddyRows.reduce((s, r) => s + r.yieldQuintals, 0);
+  const paddyRawBags = paddyRows
+    .filter((r) => r.paddyCondition === 'Raw Paddy')
+    .reduce((s, r) => s + (r.yieldBags || 0), 0);
+  const paddyDryBags = paddyRows
+    .filter((r) => r.paddyCondition === 'Dry Paddy')
+    .reduce((s, r) => s + (r.yieldBags || 0), 0);
+
+  const nonPaddyRows = filteredHarvests.filter((h) => !h.isPaddy);
+  const blackGramRows = nonPaddyRows.filter((h) => /black gram/i.test(h.cropVariety));
+  const secondaryRows = blackGramRows.length ? blackGramRows : nonPaddyRows;
+  const secondaryLabel = blackGramRows.length
+    ? 'Black Gram'
+    : secondaryRows[0]?.cropGroup || 'Black Gram';
+  const secondaryTotalQtl = secondaryRows.reduce((s, r) => s + r.yieldQuintals, 0);
+  const secondaryTotalKg = secondaryTotalQtl * 100;
+
+  const locationTotals = plots.map((plot) => {
+    const rows = filteredHarvests.filter((h) => h.plotId === plot.id);
+    const locPaddyBags = rows
+      .filter((r) => r.isPaddy)
+      .reduce((s, r) => s + (r.yieldBags || 0), 0);
+    const locPaddyQtl = rows
+      .filter((r) => r.isPaddy)
+      .reduce((s, r) => s + r.yieldQuintals, 0);
+    const locPulseQtl = rows
+      .filter((r) => !r.isPaddy)
+      .reduce((s, r) => s + r.yieldQuintals, 0);
+    const locPulseKg = locPulseQtl * 100;
+
+    return {
+      plot,
+      label: getPlotLabel(plot),
+      sizeShort: formatShortArea(plot.rawArea, plot.areaUnit, plot.areaInAcres),
+      entries: rows.length,
+      paddyBags: locPaddyBags,
+      paddyQtl: locPaddyQtl,
+      paddySharePct: paddyTotalBags > 0 ? (locPaddyBags / paddyTotalBags) * 100 : 0,
+      secondaryQtl: locPulseQtl,
+      secondaryKg: locPulseKg,
+      secondarySharePct:
+        secondaryTotalQtl > 0 ? (locPulseQtl / secondaryTotalQtl) * 100 : 0,
+    };
+  });
+
+  return {
+    paddy: {
+      entries: paddyRows.length,
+      totalBags: paddyTotalBags,
+      totalQtl: paddyTotalQtl,
+      rawBags: paddyRawBags,
+      dryBags: paddyDryBags,
+    },
+    secondary: {
+      label: secondaryLabel,
+      entries: secondaryRows.length,
+      totalQtl: secondaryTotalQtl,
+      totalKg: secondaryTotalKg,
+    },
+    locations: locationTotals,
+  };
+}
+
+export function computeDashboardMetrics(
+  filteredHarvests,
+  allHarvests,
+  plots,
+  metricMode = 'actual'
+) {
+  const totalAcres = plots.reduce((sum, p) => sum + Number(p.areaInAcres || 0), 0);
+
+  const count = filteredHarvests.length;
   const totalRevenue = filteredHarvests.reduce((sum, h) => sum + h.grossRevenue, 0);
   const totalInputCost = filteredHarvests.reduce((sum, h) => sum + Number(h.inputCost || 0), 0);
   const totalNetProfit = totalRevenue - totalInputCost;
@@ -159,118 +362,98 @@ export function computeDashboardMetrics(filteredHarvests, allHarvests, plots) {
     count > 0
       ? filteredHarvests.reduce((sum, h) => sum + h.netProfitPerAcre, 0) / count
       : 0;
+  const avgNetProfitActual = count > 0 ? totalNetProfit / count : 0;
 
-  // YoY growth
-  const yearsInFiltered = [...new Set(filteredHarvests.map((h) => h.year))].sort((a, b) => a - b);
-  let yoyGrowthPct = null;
-  let yoyLabel = 'vs prior year';
+  const groupKeys = [...new Set(filteredHarvests.map((h) => h.cropGroup))];
+  groupKeys.sort((a, b) => {
+    if (a === 'Paddy') return -1;
+    if (b === 'Paddy') return 1;
+    return a.localeCompare(b);
+  });
 
-  if (yearsInFiltered.length >= 2) {
-    const latestYear = yearsInFiltered[yearsInFiltered.length - 1];
-    const prevYear = yearsInFiltered[yearsInFiltered.length - 2];
-    const latestAvg = avgOf(filteredHarvests.filter((h) => h.year === latestYear));
-    const prevAvg = avgOf(filteredHarvests.filter((h) => h.year === prevYear));
-    if (prevAvg > 0) {
-      yoyGrowthPct = ((latestAvg - prevAvg) / prevAvg) * 100;
-      yoyLabel = `${latestYear} vs ${prevYear}`;
-    }
-  } else if (yearsInFiltered.length === 1) {
-    const targetYear = yearsInFiltered[0];
-    const prevYear = targetYear - 1;
-    // Compare same crop mix where possible
-    const sameCropPrev = allHarvests.filter(
-      (h) =>
-        h.year === prevYear &&
-        (displayMode.mode !== 'pulses' ? true : !h.isPaddy) &&
-        (displayMode.mode !== 'paddy' ? true : h.isPaddy)
-    );
-    if (sameCropPrev.length > 0) {
-      const prevAvg = avgOf(sameCropPrev);
-      if (prevAvg > 0) {
-        yoyGrowthPct = ((avgYieldPerAcre - prevAvg) / prevAvg) * 100;
-        yoyLabel = `${targetYear} vs ${prevYear}`;
-      }
-    }
-  }
+  const cropGroups = groupKeys.map((key) =>
+    computeSingleCropMetrics(
+      key,
+      filteredHarvests.filter((h) => h.cropGroup === key),
+      allHarvests.filter((h) => h.cropGroup === key),
+      plots,
+      metricMode
+    )
+  );
 
-  // Top performing land by normalized yield/acre
-  const plotStats = plots.map((plot) => {
-    const rows = filteredHarvests.filter((h) => h.plotId === plot.id);
-    const avgNorm = avgOf(rows);
-    const avgRaw = rows.length
-      ? rows.reduce((s, r) => s + getRawValue(r, useBags), 0) / rows.length
+  const plotCards = plots.map((plot) => {
+    const plotRows = filteredHarvests.filter((h) => h.plotId === plot.id);
+    const plotGroupKeys = [...new Set(plotRows.map((r) => r.cropGroup))].sort((a, b) => {
+      if (a === 'Paddy') return -1;
+      if (b === 'Paddy') return 1;
+      return a.localeCompare(b);
+    });
+
+    const cropMeters = plotGroupKeys.map((gKey) => {
+      const rows = plotRows.filter((r) => r.cropGroup === gKey);
+      const unitConfig = getCropUnitConfig(gKey, rows, metricMode);
+      const { useBags } = unitConfig;
+      const avgVal =
+        rows.reduce((s, r) => s + getDisplayValue(r, useBags, metricMode), 0) /
+        rows.length;
+      const avgRaw =
+        rows.reduce((s, r) => s + getRawValue(r, useBags), 0) / rows.length;
+      const avgPerAcre =
+        rows.reduce((s, r) => s + getNormalizedValue(r, useBags), 0) / rows.length;
+      const bestRow = rows.reduce(
+        (best, cur) =>
+          !best ||
+          getDisplayValue(cur, useBags, metricMode) >
+            getDisplayValue(best, useBags, metricMode)
+            ? cur
+            : best,
+        null
+      );
+      const avgProfitPerAcre =
+        rows.reduce((s, r) => s + r.netProfitPerAcre, 0) / rows.length;
+
+      return {
+        cropGroup: gKey,
+        unitConfig,
+        entries: rows.length,
+        avgDisplayValue: avgVal,
+        avgRaw,
+        avgPerAcre,
+        peakValue: bestRow ? getDisplayValue(bestRow, useBags, metricMode) : 0,
+        bestVariety: bestRow?.cropVariety || '—',
+        avgProfitPerAcre,
+      };
+    });
+
+    const totalPlotProfitPerAcre = plotRows.length
+      ? plotRows.reduce((s, r) => s + r.netProfitPerAcre, 0) / plotRows.length
       : 0;
-    const avgProfitPerAcre = rows.length
-      ? rows.reduce((s, r) => s + r.netProfitPerAcre, 0) / rows.length
+    const totalPlotProfitActual = plotRows.length
+      ? plotRows.reduce((s, r) => s + r.netProfit, 0) / plotRows.length
       : 0;
-    const bestRow = rows.reduce(
-      (best, cur) =>
-        !best || getNormalizedValue(cur, useBags) > getNormalizedValue(best, useBags)
-          ? cur
-          : best,
-      null
-    );
+
     return {
       plot,
-      entries: rows.length,
-      avgNormalizedPerAcre: avgNorm,
-      avgRaw,
-      avgProfitPerAcre,
-      bestVariety: bestRow?.cropVariety || '—',
-      peakPerAcre: bestRow ? getNormalizedValue(bestRow, useBags) : 0,
+      entries: plotRows.length,
+      cropMeters,
+      avgProfitPerAcre: totalPlotProfitPerAcre,
+      avgProfitActual: totalPlotProfitActual,
     };
   });
 
-  const rankedPlots = [...plotStats]
-    .filter((s) => s.entries > 0)
-    .sort((a, b) => b.avgNormalizedPerAcre - a.avgNormalizedPerAcre);
-
-  const topPlot = rankedPlots[0] || null;
-  const runnerUpPlot = rankedPlots[1] || null;
-  const topPlotLead =
-    topPlot && runnerUpPlot
-      ? topPlot.avgNormalizedPerAcre - runnerUpPlot.avgNormalizedPerAcre
-      : 0;
-
-  // Season Champion (Sarva vs Dalva)
-  const sarvaRows = filteredHarvests.filter((h) => h.season === 'Sarva');
-  const dalvaRows = filteredHarvests.filter((h) => h.season === 'Dalva');
-  const sarvaAvg = avgOf(sarvaRows);
-  const dalvaAvg = avgOf(dalvaRows);
-  let seasonChampion = 'Balanced';
-  let seasonLeadPct = 0;
-  if (sarvaAvg > 0 && dalvaAvg > 0) {
-    if (dalvaAvg >= sarvaAvg) {
-      seasonChampion = 'Dalva';
-      seasonLeadPct = ((dalvaAvg - sarvaAvg) / sarvaAvg) * 100;
-    } else {
-      seasonChampion = 'Sarva';
-      seasonLeadPct = ((sarvaAvg - dalvaAvg) / dalvaAvg) * 100;
-    }
-  } else if (sarvaAvg > 0) {
-    seasonChampion = 'Sarva';
-  } else if (dalvaAvg > 0) {
-    seasonChampion = 'Dalva';
-  }
+  const categoryTotals = computeCategoryTotals(filteredHarvests, plots);
 
   return {
+    metricMode,
     totalAcres,
-    displayMode,
-    avgYieldPerAcre,
-    yoyGrowthPct,
-    yoyLabel,
     totalRevenue,
     totalInputCost,
     totalNetProfit,
     avgNetProfitPerAcre,
-    topPlot,
-    runnerUpPlot,
-    topPlotLead,
-    sarvaAvg,
-    dalvaAvg,
-    seasonChampion,
-    seasonLeadPct,
-    plotStats,
+    avgNetProfitActual,
+    cropGroups,
+    plotCards,
+    categoryTotals,
   };
 }
 

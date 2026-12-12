@@ -4,6 +4,7 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { Calendar, Database, Filter, MapPin, Sparkles } from 'lucide-react';
 import HeroPaddyField from './components/HeroPaddyField';
 import KpiStrip from './components/KpiStrip';
+import TotalYieldShowcase from './components/TotalYieldShowcase';
 import ChartsSection from './components/ChartsSection';
 import LandComparisonGrid from './components/LandComparisonGrid';
 import HarvestLedger from './components/HarvestLedger';
@@ -20,11 +21,12 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [syncError, setSyncError] = useState('');
 
-  // Global Filter Bar
+  // Global Filter Bar & Display Mode ('actual' plot harvest vs 'perAcre' comparison rate)
   const [yearFilter, setYearFilter] = useState('All');
   const [seasonFilter, setSeasonFilter] = useState('All');
   const [plotFilter, setPlotFilter] = useState('All');
   const [cropFilter, setCropFilter] = useState('All');
+  const [metricMode, setMetricMode] = useState('actual');
 
   // Modals & Celebration state
   const [harvestModalOpen, setHarvestModalOpen] = useState(false);
@@ -123,8 +125,8 @@ export default function App() {
   );
 
   const metrics = useMemo(
-    () => computeDashboardMetrics(filteredHarvests, enrichedAll, plots),
-    [filteredHarvests, enrichedAll, plots]
+    () => computeDashboardMetrics(filteredHarvests, enrichedAll, plots, metricMode),
+    [filteredHarvests, enrichedAll, plots, metricMode]
   );
 
   const villageCount = useMemo(
@@ -203,29 +205,29 @@ export default function App() {
     await loadData();
   };
 
-  // Normalization insight callout text
+  // Same-crop productivity insight callout (only compares within the same crop)
   const normalizationInsight = useMemo(() => {
-    if (metrics.plotStats.length < 2) return null;
-    const byNorm = [...metrics.plotStats]
-      .filter((s) => s.entries > 0)
-      .sort((a, b) => b.avgNormalizedPerAcre - a.avgNormalizedPerAcre);
-    if (byNorm.length < 2) return null;
-    const top = byNorm[0];
-    const second = byNorm[1];
-    const rawUnit = metrics.displayMode.useBags ? 'raw bags' : 'raw quintals';
-    if (top.plot.areaInAcres < second.plot.areaInAcres) {
-      const topLabel = getPlotLabel(top.plot);
-      const secondLabel = getPlotLabel(second.plot);
-      return `Normalization Insight: Even though ${topLabel} (${top.plot.rawArea} ${top.plot.areaUnit} = ${top.plot.areaInAcres.toFixed(
-        2
-      )} Ac) averages ${top.avgRaw.toFixed(1)} ${rawUnit} vs ${secondLabel}'s ${second.avgRaw.toFixed(
-        1
-      )} ${rawUnit}, ${topLabel} leads per-acre productivity at ${top.avgNormalizedPerAcre.toFixed(
-        1
-      )} vs ${second.avgNormalizedPerAcre.toFixed(1)} ${metrics.displayMode.unitLabel}!`;
+    for (const group of metrics.cropGroups) {
+      if (group.plotComparisons.length < 2) continue;
+      const byRate = [...group.plotComparisons].sort((a, b) => b.avgPerAcre - a.avgPerAcre);
+      const top = byRate[0];
+      const second = byRate[1];
+      const rawUnit = group.unitConfig.useBags ? 'bags' : 'quintals';
+      if (top.plot.areaInAcres < second.plot.areaInAcres) {
+        const topLabel = getPlotLabel(top.plot);
+        const secondLabel = getPlotLabel(second.plot);
+        const rateUnit = group.unitConfig.isPaddy ? 'Bags/Acre' : 'Quintals/Acre';
+        return `${group.cropGroup} Productivity Insight: ${topLabel} (${top.plot.rawArea} ${top.plot.areaUnit}) yielded ${top.avgRaw.toFixed(
+          1
+        )} ${rawUnit} vs ${secondLabel}'s ${second.avgRaw.toFixed(
+          1
+        )} ${rawUnit} (${second.plot.rawArea} ${second.plot.areaUnit}) — a higher per-acre rate of ${top.avgPerAcre.toFixed(
+          1
+        )} vs ${second.avgPerAcre.toFixed(1)} ${rateUnit}.`;
+      }
     }
     return null;
-  }, [metrics.plotStats, metrics.displayMode]);
+  }, [metrics.cropGroups]);
 
   return (
     <div className="min-h-screen bg-[#F8F7F2] text-[#1F2937]">
@@ -270,18 +272,50 @@ export default function App() {
         {/* Global Filter Bar */}
         <section
           aria-label="Global Dashboard Filters"
-          className="no-print rounded-2xl bg-white border border-[#E5E2D9] p-4 shadow-sm flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3.5"
+          className="no-print rounded-2xl bg-white border border-[#E5E2D9] p-4 shadow-sm space-y-3"
         >
-          <div className="flex items-center gap-2 text-sm font-bold text-[#1F2937]">
-            <Filter className="w-4 h-4 text-[#1B5E20]" />
-            <span>Filter Analytics</span>
-            <span className="ml-1 inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#F8F7F2] border border-[#E5E2D9] text-[#4B5563]">
-              <Database className="w-3 h-3 text-[#2E7D32]" />
-              SQLite Synced
-            </span>
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="flex items-center gap-2 text-sm font-bold text-[#1F2937]">
+              <Filter className="w-4 h-4 text-[#1B5E20]" />
+              <span>Filter Analytics</span>
+              <span className="ml-1 inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#F8F7F2] border border-[#E5E2D9] text-[#4B5563]">
+                <Database className="w-3 h-3 text-[#2E7D32]" />
+                SQLite Synced
+              </span>
+            </div>
+
+            {/* Actual Plot Yield vs Per-Acre Comparison Toggle */}
+            <div
+              role="group"
+              aria-label="Yield Measurement Mode"
+              className="inline-flex p-1 rounded-xl bg-[#F8F7F2] border border-[#D8D3C4] self-start sm:self-auto"
+            >
+              <button
+                type="button"
+                onClick={() => setMetricMode('actual')}
+                className={`min-h-[40px] px-3.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  metricMode === 'actual'
+                    ? 'bg-[#1B5E20] text-white shadow-xs'
+                    : 'text-[#4B5563] hover:text-[#1F2937]'
+                }`}
+              >
+                Actual Plot Yield
+              </button>
+              <button
+                type="button"
+                onClick={() => setMetricMode('perAcre')}
+                className={`min-h-[40px] px-3.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  metricMode === 'perAcre'
+                    ? 'bg-[#D97706] text-white shadow-xs'
+                    : 'text-[#4B5563] hover:text-[#1F2937]'
+                }`}
+              >
+                Per-Acre Rate (1 Ac)
+              </button>
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 flex-1 lg:max-w-4xl">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
             {/* Year Filter */}
             <div className="relative">
               <Calendar className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -376,17 +410,20 @@ export default function App() {
             {/* 4-Card KPI Strip */}
             <KpiStrip metrics={metrics} />
 
+            {/* 4-Category Advancing Animation Total Yield Showcase */}
+            <TotalYieldShowcase categoryTotals={metrics.categoryTotals} />
+
             {/* Side-by-Side Interactive Charts */}
             <ChartsSection
-              filteredHarvests={filteredHarvests}
+              cropGroups={metrics.cropGroups}
               plots={plots}
-              displayMode={metrics.displayMode}
+              metricMode={metricMode}
             />
 
             {/* Land Master Comparison Cards with SVG Growth Meters */}
             <LandComparisonGrid
-              plotStats={metrics.plotStats}
-              displayMode={metrics.displayMode}
+              plotCards={metrics.plotCards}
+              metricMode={metricMode}
               onAddPlot={() => {
                 setEditingPlot(null);
                 setPlotModalOpen(true);
