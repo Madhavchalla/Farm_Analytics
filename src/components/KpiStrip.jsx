@@ -3,6 +3,21 @@ import { Award, CalendarCheck2, IndianRupee, Sprout, TrendingDown, TrendingUp } 
 import AnimatedCounter from './AnimatedCounter';
 import { formatAreaDisplay, formatINR, getPlotLabel } from '../utils/analytics';
 
+function shortCropName(name) {
+  const raw = String(name || '').trim();
+  if (/^paddy/i.test(raw)) return 'Paddy';
+  if (/black gram/i.test(raw)) return 'Black Gram';
+  if (/red gram/i.test(raw)) return 'Red Gram';
+  if (/maize/i.test(raw)) return 'Maize';
+  return raw.replace(/\s*\([^)]*\)\s*/g, '').trim() || raw;
+}
+
+function compactSize(sizeShort) {
+  return String(sizeShort || '')
+    .replace(/\s*Cents/i, 'c')
+    .replace(/\s*Acres?/i, ' Ac');
+}
+
 export default function KpiStrip({ metrics }) {
   const {
     metricMode,
@@ -21,47 +36,49 @@ export default function KpiStrip({ metrics }) {
     >
       {/* 1. Crop Yield (Actual Harvest vs Per-Acre Rate) */}
       <article className="bento-card rounded-2xl bg-white border border-[#E5E2D9] p-5 shadow-sm flex flex-col justify-between">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0 flex-1">
+        <div>
+          <div className="flex items-center justify-between gap-2">
             <p className="text-xs font-bold uppercase tracking-wider text-[#4B5563]">
               {singleGroup
-                ? `${singleGroup.cropGroup} Avg ${isPerAcre ? 'Rate / Acre' : 'Harvest'}`
+                ? `${shortCropName(singleGroup.cropGroup)} Avg ${isPerAcre ? 'Rate / Ac' : 'Harvest'}`
                 : isPerAcre
                 ? 'Per-Acre Rate by Crop'
-                : 'Avg Plot Harvest by Crop'}
+                : 'Avg Harvest by Crop'}
             </p>
-
-            {singleGroup ? (
-              <h2 className="mt-2 text-3xl font-extrabold text-[#1F2937] tracking-tight">
-                <AnimatedCounter value={singleGroup.avgYield} decimals={1} />{' '}
-                <span className="text-sm font-semibold text-[#4B5563]">
-                  {singleGroup.unitConfig.unitLabel}
-                </span>
-              </h2>
-            ) : cropGroups.length > 1 ? (
-              <div className="mt-2.5 space-y-2">
-                {cropGroups.map((g) => (
-                  <div key={g.cropGroup} className="flex items-baseline justify-between gap-2">
-                    <span className="text-xs font-bold text-[#4B5563] truncate">
-                      {g.cropGroup}
-                    </span>
-                    <span className="text-base font-extrabold text-[#1F2937] whitespace-nowrap">
-                      <AnimatedCounter value={g.avgYield} decimals={1} />{' '}
-                      <span className="text-xs font-semibold text-[#4B5563]">
-                        {g.unitConfig.shortUnit}
-                      </span>
-                    </span>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <h2 className="mt-2 text-2xl font-extrabold text-[#6B7280]">No Data</h2>
-            )}
+            <div className="w-10 h-10 rounded-xl bg-[#E8F5E9] text-[#1B5E20] flex items-center justify-center shrink-0">
+              <Sprout className="w-5 h-5" />
+            </div>
           </div>
 
-          <div className="w-11 h-11 rounded-xl bg-[#E8F5E9] text-[#1B5E20] flex items-center justify-center shrink-0">
-            <Sprout className="w-6 h-6" />
-          </div>
+          {singleGroup ? (
+            <h2 className="mt-2 text-3xl font-extrabold text-[#1F2937] tracking-tight">
+              <AnimatedCounter value={singleGroup.avgYield} decimals={1} />{' '}
+              <span className="text-sm font-semibold text-[#4B5563]">
+                {singleGroup.unitConfig.unitLabel}
+              </span>
+            </h2>
+          ) : cropGroups.length > 1 ? (
+            <div className="mt-3 space-y-2">
+              {cropGroups.map((g) => (
+                <div
+                  key={g.cropGroup}
+                  className="flex items-center justify-between gap-2 rounded-xl bg-[#F8F7F2] px-3 py-1.5 border border-[#EFECE3]"
+                >
+                  <span className="text-xs font-bold text-[#4B5563]" title={g.cropGroup}>
+                    {shortCropName(g.cropGroup)}
+                  </span>
+                  <span className="text-sm font-extrabold text-[#1F2937] whitespace-nowrap">
+                    <AnimatedCounter value={g.avgYield} decimals={1} />{' '}
+                    <span className="text-xs font-semibold text-[#4B5563]">
+                      {g.unitConfig.shortUnit}
+                    </span>
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <h2 className="mt-2 text-2xl font-extrabold text-[#6B7280]">No Data</h2>
+          )}
         </div>
 
         <div className="mt-4 pt-3 border-t border-[#F1EFE7] flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -69,10 +86,11 @@ export default function KpiStrip({ metrics }) {
             <>
               {singleGroup.yoyGrowthPct !== null ? (
                 <span
-                  className={`inline-flex items-center gap-1 font-bold px-2.5 py-1 rounded-full ${singleGroup.yoyGrowthPct >= 0
-                    ? 'bg-[#E8F5E9] text-[#1B5E20]'
-                    : 'bg-red-50 text-red-700'
-                    }`}
+                  className={`inline-flex items-center gap-1 font-bold px-2.5 py-1 rounded-full ${
+                    singleGroup.yoyGrowthPct >= 0
+                      ? 'bg-[#E8F5E9] text-[#1B5E20]'
+                      : 'bg-red-50 text-red-700'
+                  }`}
                 >
                   {singleGroup.yoyGrowthPct >= 0 ? (
                     <TrendingUp className="w-3.5 h-3.5" />
@@ -89,7 +107,7 @@ export default function KpiStrip({ metrics }) {
             </>
           ) : cropGroups.length > 1 ? (
             <span className="text-[#4B5563] font-medium">
-              {isPerAcre ? 'Scaled to 1.00 Acre per crop' : 'Actual harvested output per crop'}
+              {isPerAcre ? 'Scaled to 1.00 Ac per crop' : 'Actual output per crop'}
             </span>
           ) : (
             <span className="text-[#6B7280]">Add harvests to see yield</span>
@@ -99,42 +117,48 @@ export default function KpiStrip({ metrics }) {
 
       {/* 2. Top Performing Land (Same-Crop Fair Comparison) */}
       <article className="bento-card rounded-2xl bg-white border border-[#E5E2D9] p-5 shadow-sm flex flex-col justify-between">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0 flex-1">
+        <div>
+          <div className="flex items-center justify-between gap-2">
             <p className="text-xs font-bold uppercase tracking-wider text-[#4B5563]">
               Top Performing Land
             </p>
-
-            {singleGroup && singleGroup.topPlot ? (
-              <>
-                <h2 className="mt-2 text-2xl font-extrabold text-[#1B5E20] truncate">
-                  {getPlotLabel(singleGroup.topPlot.plot)}
-                </h2>
-                <p className="text-xs font-semibold text-[#6B7280] mt-0.5">
-                  {formatAreaDisplay(singleGroup.topPlot.plot)}
-                </p>
-              </>
-            ) : cropGroups.length > 1 ? (
-              <div className="mt-2.5 space-y-2">
-                {cropGroups.map((g) => (
-                  <div key={g.cropGroup} className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-bold text-[#4B5563] truncate">{g.cropGroup}:</span>
-                    <span className="font-extrabold text-[#1B5E20] truncate">
-                      {g.topPlot
-                        ? `${getPlotLabel(g.topPlot.plot)} (${g.topPlot.avgValue.toFixed(1)} ${g.unitConfig.shortUnit})`
-                        : '—'}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <h2 className="mt-2 text-2xl font-extrabold text-[#6B7280]">No Data</h2>
-            )}
+            <div className="w-10 h-10 rounded-xl bg-amber-50 text-[#D97706] flex items-center justify-center shrink-0">
+              <Award className="w-5 h-5" />
+            </div>
           </div>
 
-          <div className="w-11 h-11 rounded-xl bg-amber-50 text-[#D97706] flex items-center justify-center shrink-0">
-            <Award className="w-6 h-6" />
-          </div>
+          {singleGroup && singleGroup.topPlot ? (
+            <>
+              <h2 className="mt-2 text-2xl font-extrabold text-[#1B5E20] truncate">
+                {getPlotLabel(singleGroup.topPlot.plot)}
+              </h2>
+              <p className="text-xs font-semibold text-[#6B7280] mt-0.5">
+                {formatAreaDisplay(singleGroup.topPlot.plot)}
+              </p>
+            </>
+          ) : cropGroups.length > 1 ? (
+            <div className="mt-3 space-y-2">
+              {cropGroups.map((g) => (
+                <div
+                  key={g.cropGroup}
+                  className="flex items-center justify-between gap-2 rounded-xl bg-[#F8F7F2] px-3 py-1.5 border border-[#EFECE3] text-xs"
+                >
+                  <span className="font-bold text-[#4B5563] shrink-0" title={g.cropGroup}>
+                    {shortCropName(g.cropGroup)}
+                  </span>
+                  <span className="font-extrabold text-[#1B5E20] text-right whitespace-nowrap">
+                    {g.topPlot
+                      ? `${getPlotLabel(g.topPlot.plot)} (${g.topPlot.avgValue.toFixed(1)} ${
+                          g.unitConfig.useBags ? 'B' : 'Q'
+                        }${isPerAcre ? '/Ac' : ''})`
+                      : '—'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <h2 className="mt-2 text-2xl font-extrabold text-[#6B7280]">No Data</h2>
+          )}
         </div>
 
         <div className="mt-4 pt-3 border-t border-[#F1EFE7] flex items-center justify-between gap-2 text-xs">
@@ -152,7 +176,7 @@ export default function KpiStrip({ metrics }) {
             </>
           ) : (
             <span className="text-[#4B5563] font-medium">
-              Ranked within each crop independently
+              Ranked within each crop
             </span>
           )}
         </div>
@@ -160,46 +184,53 @@ export default function KpiStrip({ metrics }) {
 
       {/* 3. Highest Crop Yield Year */}
       <article className="bento-card rounded-2xl bg-white border border-[#E5E2D9] p-5 shadow-sm flex flex-col justify-between">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0 flex-1">
+        <div>
+          <div className="flex items-center justify-between gap-2">
             <p className="text-xs font-bold uppercase tracking-wider text-[#4B5563]">
-              Highest Crop Yield Year
+              Highest Yield Year
             </p>
-
-            {singleGroup && singleGroup.highestYieldYear ? (
-              <>
-                <h2 className="mt-2 text-3xl font-extrabold text-[#D97706] tracking-tight">
-                  {singleGroup.highestYieldYear.year}
-                </h2>
-                <p className="text-xs font-semibold text-[#4B5563] mt-0.5 truncate">
-                  {singleGroup.highestYieldYear.plotName} ({singleGroup.highestYieldYear.plotSizeShort}) •{' '}
-                  {singleGroup.highestYieldYear.season}
-                </p>
-              </>
-            ) : cropGroups.length > 1 ? (
-              <div className="mt-2.5 space-y-2">
-                {cropGroups.map((g) => {
-                  const hy = g.highestYieldYear;
-                  return (
-                    <div key={g.cropGroup} className="flex items-center justify-between gap-2 text-xs">
-                      <span className="font-bold text-[#4B5563] truncate">{g.cropGroup}:</span>
-                      <span className="font-extrabold text-[#D97706] whitespace-nowrap">
-                        {hy
-                          ? `${hy.year} (${hy.displayValue.toFixed(1)} ${g.unitConfig.shortUnit} • ${hy.plotSizeShort})`
-                          : '—'}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <h2 className="mt-2 text-2xl font-extrabold text-[#6B7280]">No Data</h2>
-            )}
+            <div className="w-10 h-10 rounded-xl bg-amber-50 text-[#D97706] flex items-center justify-center shrink-0">
+              <CalendarCheck2 className="w-5 h-5" />
+            </div>
           </div>
 
-          <div className="w-11 h-11 rounded-xl bg-amber-50 text-[#D97706] flex items-center justify-center shrink-0">
-            <CalendarCheck2 className="w-6 h-6" />
-          </div>
+          {singleGroup && singleGroup.highestYieldYear ? (
+            <>
+              <h2 className="mt-2 text-3xl font-extrabold text-[#D97706] tracking-tight">
+                {singleGroup.highestYieldYear.year}
+              </h2>
+              <p className="text-xs font-semibold text-[#4B5563] mt-0.5 truncate">
+                {singleGroup.highestYieldYear.plotName} ({singleGroup.highestYieldYear.plotSizeShort}) •{' '}
+                {singleGroup.highestYieldYear.season}
+              </p>
+            </>
+          ) : cropGroups.length > 1 ? (
+            <div className="mt-3 space-y-2">
+              {cropGroups.map((g) => {
+                const hy = g.highestYieldYear;
+                const unitShort = g.unitConfig.useBags ? 'B' : 'Qtl';
+                return (
+                  <div
+                    key={g.cropGroup}
+                    className="flex items-center justify-between gap-2 rounded-xl bg-[#F8F7F2] px-3 py-1.5 border border-[#EFECE3] text-xs"
+                  >
+                    <span className="font-bold text-[#4B5563] shrink-0" title={g.cropGroup}>
+                      {shortCropName(g.cropGroup)}
+                    </span>
+                    <span className="font-extrabold text-[#D97706] whitespace-nowrap">
+                      {hy
+                        ? `${hy.year} • ${hy.displayValue.toFixed(1)} ${unitShort}${
+                            isPerAcre ? '/Ac' : ''
+                          } (${compactSize(hy.plotSizeShort)})`
+                        : '—'}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <h2 className="mt-2 text-2xl font-extrabold text-[#6B7280]">No Data</h2>
+          )}
         </div>
 
         <div className="mt-4 pt-3 border-t border-[#F1EFE7] flex items-center justify-between gap-2 text-xs">
@@ -216,14 +247,12 @@ export default function KpiStrip({ metrics }) {
               <span className="text-[#6B7280] font-medium truncate">
                 {singleGroup.highestYieldYear.paddyCondition
                   ? `${singleGroup.highestYieldYear.paddyCondition}`
-                  : singleGroup.highestYieldYear.cropVariety}
+                  : shortCropName(singleGroup.highestYieldYear.cropVariety)}
               </span>
             </>
           ) : (
             <span className="text-[#4B5563] font-medium">
-              {isPerAcre
-                ? 'Per-acre rate (yield ÷ plot size)'
-                : 'Actual yield harvested on your plot'}
+              {isPerAcre ? 'Peak per-acre rate' : 'Actual peak on your plot'}
             </span>
           )}
         </div>
@@ -231,21 +260,23 @@ export default function KpiStrip({ metrics }) {
 
       {/* 4. Estimated Net Margin */}
       <article className="bento-card rounded-2xl bg-white border border-[#E5E2D9] p-5 shadow-sm flex flex-col justify-between">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
+        <div>
+          <div className="flex items-center justify-between gap-2">
             <p className="text-xs font-bold uppercase tracking-wider text-[#4B5563]">
               Estimated Net Margin
             </p>
-            <h2
-              className={`mt-2 text-2xl sm:text-3xl font-extrabold tracking-tight truncate ${totalNetProfit >= 0 ? 'text-[#1B5E20]' : 'text-red-700'
-                }`}
-            >
-              <AnimatedCounter value={totalNetProfit} formatFn={formatINR} />
-            </h2>
+            <div className="w-10 h-10 rounded-xl bg-[#E8F5E9] text-[#1B5E20] flex items-center justify-center shrink-0">
+              <IndianRupee className="w-5 h-5" />
+            </div>
           </div>
-          <div className="w-11 h-11 rounded-xl bg-[#E8F5E9] text-[#1B5E20] flex items-center justify-center shrink-0">
-            <IndianRupee className="w-6 h-6" />
-          </div>
+
+          <h2
+            className={`mt-2 text-2xl sm:text-3xl font-extrabold tracking-tight truncate ${
+              totalNetProfit >= 0 ? 'text-[#1B5E20]' : 'text-red-700'
+            }`}
+          >
+            <AnimatedCounter value={totalNetProfit} formatFn={formatINR} />
+          </h2>
         </div>
 
         <div className="mt-4 pt-3 border-t border-[#F1EFE7] flex items-center justify-between gap-2 text-xs">
