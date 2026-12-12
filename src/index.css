@@ -1,0 +1,60 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Fraunces", ui-serif, Georgia, serif;
+}
+
+:root {
+  --color-foliage-dark: #1B5E20;
+  --color-foliage: #2E7D32;
+  --color-paddy-gold: #D97706;
+  --color-harvest-amber: #F59E0B;
+  --color-soil-bg: #F8F7F2;
+  --color-card-border: #E5E2D9;
+  --color-charcoal: #1F2937;
+}
+
+body {
+  background-color: var(--color-soil-bg);
+  color: var(--color-charcoal);
+  font-family: var(--font-sans);
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+/* Field-ready touch targets & smooth focus */
+.touch-target {
+  min-height: 48px;
+}
+
+/* Custom scrollbar for ledger */
+.ledger-scroll::-webkit-scrollbar {
+  height: 8px;
+  width: 8px;
+}
+.ledger-scroll::-webkit-scrollbar-track {
+  background: #F1EFE7;
+  border-radius: 9999px;
+}
+.ledger-scroll::-webkit-scrollbar-thumb {
+  background: #C7C2B2;
+  border-radius: 9999px;
+}
+.ledger-scroll::-webkit-scrollbar-thumb:hover {
+  background: #9E9784;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #FFFFFF !important;
+  }
+  .print-break-avoid {
+    break-inside: avoid;
+  }
+}

@@ -1,0 +1,427 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import gsap from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { Calendar, Database, Filter, MapPin, RotateCcw, Sparkles } from 'lucide-react';
+import HeroPaddyField from './components/HeroPaddyField';
+import KpiStrip from './components/KpiStrip';
+import ChartsSection from './components/ChartsSection';
+import LandComparisonGrid from './components/LandComparisonGrid';
+import HarvestLedger from './components/HarvestLedger';
+import HarvestCelebration from './components/HarvestCelebration';
+import { HarvestModal, PlotModal } from './components/Modals';
+import { api, loadLocalCache, saveLocalCache } from './services/api';
+import { computeDashboardMetrics, enrichHarvest } from './utils/analytics';
+
+gsap.registerPlugin(ScrollTrigger);
+
+export default function App() {
+  const [plots, setPlots] = useState([]);
+  const [rawHarvests, setRawHarvests] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [syncError, setSyncError] = useState('');
+
+  // Global Filter Bar
+  const [yearFilter, setYearFilter] = useState('All');
+  const [seasonFilter, setSeasonFilter] = useState('All');
+  const [plotFilter, setPlotFilter] = useState('All');
+
+  // Modals & Celebration state
+  const [harvestModalOpen, setHarvestModalOpen] = useState(false);
+  const [editingHarvest, setEditingHarvest] = useState(null);
+  const [plotModalOpen, setPlotModalOpen] = useState(false);
+  const [editingPlot, setEditingPlot] = useState(null);
+  const [celebrationEvent, setCelebrationEvent] = useState(null);
+
+  const mainRef = useRef(null);
+  const hasAnimatedRef = useRef(false);
+
+  const loadData = useCallback(async () => {
+    try {
+      setSyncError('');
+      const data = await api.fetchAll();
+      setPlots(data.plots);
+      setRawHarvests(data.harvests);
+    } catch (err) {
+      const cached = loadLocalCache();
+      if (cached) {
+        setPlots(cached.plots);
+        setRawHarvests(cached.harvests);
+        setSyncError('Offline cache active — backend server not reachable.');
+      } else {
+        setSyncError(err.message || 'Unable to connect to backend database.');
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  // GSAP ScrollTrigger staggered Bento Grid reveal on initial data load
+  useEffect(() => {
+    if (loading || hasAnimatedRef.current || !mainRef.current) return;
+    hasAnimatedRef.current = true;
+    const ctx = gsap.context(() => {
+      const cards = mainRef.current.querySelectorAll('.bento-card');
+      cards.forEach((card, idx) => {
+        gsap.fromTo(
+          card,
+          { y: 24, opacity: 0 },
+          {
+            y: 0,
+            opacity: 1,
+            duration: 0.55,
+            delay: Math.min(idx * 0.05, 0.25),
+            ease: 'power2.out',
+            scrollTrigger: {
+              trigger: card,
+              start: 'top 92%',
+              once: true,
+            },
+          }
+        );
+      });
+    }, mainRef);
+
+    return () => ctx.revert();
+  }, [loading]);
+
+  const plotsById = useMemo(() => {
+    const map = {};
+    for (const p of plots) map[p.id] = p;
+    return map;
+  }, [plots]);
+
+  const enrichedAll = useMemo(
+    () => rawHarvests.map((h) => enrichHarvest(h, plotsById)),
+    [rawHarvests, plotsById]
+  );
+
+  const availableYears = useMemo(
+    () => [...new Set(enrichedAll.map((h) => h.year))].sort((a, b) => b - a),
+    [enrichedAll]
+  );
+
+  const filteredHarvests = useMemo(
+    () =>
+      enrichedAll.filter((h) => {
+        if (yearFilter !== 'All' && h.year !== Number(yearFilter)) return false;
+        if (seasonFilter !== 'All' && h.season !== seasonFilter) return false;
+        if (plotFilter !== 'All' && h.plotId !== Number(plotFilter)) return false;
+        return true;
+      }),
+    [enrichedAll, yearFilter, seasonFilter, plotFilter]
+  );
+
+  const metrics = useMemo(
+    () => computeDashboardMetrics(filteredHarvests, enrichedAll, plots),
+    [filteredHarvests, enrichedAll, plots]
+  );
+
+  const villageCount = useMemo(
+    () => new Set(plots.map((p) => (p.village || p.name).trim().toLowerCase())).size,
+    [plots]
+  );
+
+  // Handlers: Harvest CRUD
+  const handleSaveHarvest = async (payload, existingId) => {
+    if (existingId) {
+      const updated = await api.updateHarvest(existingId, payload);
+      setRawHarvests((prev) => {
+        const next = prev.map((r) => (r.id === existingId ? updated : r));
+        saveLocalCache(plots, next);
+        return next;
+      });
+    } else {
+      const created = await api.createHarvest(payload);
+      setRawHarvests((prev) => {
+        const next = [created, ...prev];
+        saveLocalCache(plots, next);
+        return next;
+      });
+      const enriched = enrichHarvest(created, plotsById);
+      setCelebrationEvent({
+        id: created.id,
+        plotName: enriched.plotName,
+        year: enriched.year,
+        season: enriched.season,
+        yieldPerAcreBags: enriched.yieldPerAcreBags,
+      });
+    }
+  };
+
+  const handleDeleteHarvest = async (row) => {
+    if (!window.confirm(`Delete ${row.year} ${row.season} harvest for ${row.plotName}?`)) {
+      return;
+    }
+    await api.deleteHarvest(row.id);
+    setRawHarvests((prev) => {
+      const next = prev.filter((r) => r.id !== row.id);
+      saveLocalCache(plots, next);
+      return next;
+    });
+  };
+
+  // Handlers: Plot CRUD
+  const handleSavePlot = async (payload, existingId) => {
+    if (existingId) {
+      const updated = await api.updatePlot(existingId, payload);
+      setPlots((prev) => prev.map((p) => (p.id === existingId ? updated : p)));
+      await loadData();
+    } else {
+      const created = await api.createPlot(payload);
+      setPlots((prev) => [...prev, created]);
+      await loadData();
+    }
+  };
+
+  const handleDeletePlot = async (plot) => {
+    if (
+      !window.confirm(
+        `Delete "${plot.name}" and all of its seasonal harvest records? This cannot be undone.`
+      )
+    ) {
+      return;
+    }
+    await api.deletePlot(plot.id);
+    if (String(plotFilter) === String(plot.id)) {
+      setPlotFilter('All');
+    }
+    await loadData();
+  };
+
+  const handleResetDemo = async () => {
+    if (!window.confirm('Restore default Edulamaddali & Bushanagulla 2022–2026 demo records?')) {
+      return;
+    }
+    const data = await api.resetDemo();
+    setPlots(data.plots);
+    setRawHarvests(data.harvests);
+    saveLocalCache(data.plots, data.harvests);
+    setYearFilter('All');
+    setSeasonFilter('All');
+    setPlotFilter('All');
+  };
+
+  // Normalization insight callout text
+  const normalizationInsight = useMemo(() => {
+    if (metrics.plotStats.length < 2) return null;
+    const byNorm = [...metrics.plotStats]
+      .filter((s) => s.entries > 0)
+      .sort((a, b) => b.avgNormalizedBagsPerAcre - a.avgNormalizedBagsPerAcre);
+    if (byNorm.length < 2) return null;
+    const top = byNorm[0];
+    const second = byNorm[1];
+    if (top.plot.areaInAcres < second.plot.areaInAcres) {
+      return `Normalization Insight: Even though ${top.plot.name} (${top.plot.rawArea} ${top.plot.areaUnit} = ${top.plot.areaInAcres.toFixed(
+        2
+      )} Ac) averages ${top.avgRawBags.toFixed(1)} raw bags vs ${second.plot.name}'s ${second.avgRawBags.toFixed(
+        1
+      )} raw bags, ${top.plot.name} leads per-acre productivity at ${top.avgNormalizedBagsPerAcre.toFixed(
+        1
+      )} vs ${second.avgNormalizedBagsPerAcre.toFixed(1)} Bags/Acre!`;
+    }
+    return null;
+  }, [metrics.plotStats]);
+
+  return (
+    <div className="min-h-screen bg-[#F8F7F2] text-[#1F2937]">
+      <div ref={mainRef} className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-6">
+        {/* Hero Banner + Season Atmosphere Switcher */}
+        <HeroPaddyField
+          seasonFilter={seasonFilter}
+          onSeasonChange={setSeasonFilter}
+          totalAcres={metrics.totalAcres}
+          villageCount={villageCount}
+          onOpenAddHarvest={() => {
+            setEditingHarvest(null);
+            setHarvestModalOpen(true);
+          }}
+          onOpenAddPlot={() => {
+            setEditingPlot(null);
+            setPlotModalOpen(true);
+          }}
+        />
+
+        {/* Sync Warning / Normalization Insight Strip */}
+        {syncError && (
+          <div className="rounded-2xl bg-amber-50 border border-amber-300 px-4 py-3 text-sm text-amber-900 font-medium flex items-center justify-between gap-3">
+            <span>{syncError}</span>
+            <button
+              type="button"
+              onClick={loadData}
+              className="px-3 py-1.5 rounded-lg bg-amber-200/70 hover:bg-amber-200 font-bold text-xs cursor-pointer"
+            >
+              Retry Sync
+            </button>
+          </div>
+        )}
+
+        {normalizationInsight && (
+          <div className="rounded-2xl bg-[#E8F5E9] border border-[#C8E6C9] px-4 py-3.5 text-xs sm:text-sm text-[#1B5E20] font-medium flex items-start gap-2.5">
+            <Sparkles className="w-5 h-5 text-[#D97706] shrink-0 mt-0.5" />
+            <span>{normalizationInsight}</span>
+          </div>
+        )}
+
+        {/* Global Filter Bar */}
+        <section
+          aria-label="Global Dashboard Filters"
+          className="no-print rounded-2xl bg-white border border-[#E5E2D9] p-4 shadow-sm flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3.5"
+        >
+          <div className="flex items-center gap-2 text-sm font-bold text-[#1F2937]">
+            <Filter className="w-4 h-4 text-[#1B5E20]" />
+            <span>Filter Analytics</span>
+            <span className="ml-1 inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#F8F7F2] border border-[#E5E2D9] text-[#4B5563]">
+              <Database className="w-3 h-3 text-[#2E7D32]" />
+              SQLite Synced
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 flex-1 lg:max-w-3xl">
+            {/* Year Filter */}
+            <div className="relative">
+              <Calendar className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <select
+                aria-label="Filter by Year"
+                value={yearFilter}
+                onChange={(e) => setYearFilter(e.target.value)}
+                className="w-full min-h-[48px] pl-10 pr-3 rounded-xl bg-[#F8F7F2] border border-[#D8D3C4] text-sm font-semibold text-[#1F2937] cursor-pointer"
+              >
+                <option value="All">All Years ({availableYears.length})</option>
+                {availableYears.map((yr) => (
+                  <option key={yr} value={yr}>
+                    Year {yr}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Season Filter */}
+            <div>
+              <select
+                aria-label="Filter by Season"
+                value={seasonFilter}
+                onChange={(e) => setSeasonFilter(e.target.value)}
+                className="w-full min-h-[48px] px-3.5 rounded-xl bg-[#F8F7F2] border border-[#D8D3C4] text-sm font-semibold text-[#1F2937] cursor-pointer"
+              >
+                <option value="All">All Seasons (Sarva &amp; Dalva)</option>
+                <option value="Sarva">Sarva (Kharif / Monsoon)</option>
+                <option value="Dalva">Dalva (Rabi / Winter-Summer)</option>
+              </select>
+            </div>
+
+            {/* Plot / Village Filter */}
+            <div className="relative">
+              <MapPin className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <select
+                aria-label="Filter by Land Plot"
+                value={plotFilter}
+                onChange={(e) => setPlotFilter(e.target.value)}
+                className="w-full min-h-[48px] pl-10 pr-3 rounded-xl bg-[#F8F7F2] border border-[#D8D3C4] text-sm font-semibold text-[#1F2937] cursor-pointer"
+              >
+                <option value="All">All Lands ({plots.length})</option>
+                {plots.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} ({Number(p.areaInAcres).toFixed(2)} Ac)
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Reset Filters / Demo Data */}
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setYearFilter('All');
+                  setSeasonFilter('All');
+                  setPlotFilter('All');
+                }}
+                className="flex-1 min-h-[48px] px-3 rounded-xl bg-[#F8F7F2] hover:bg-[#EFECE3] border border-[#D8D3C4] text-xs font-bold text-[#1F2937] cursor-pointer"
+              >
+                Clear Filters
+              </button>
+              <button
+                type="button"
+                onClick={handleResetDemo}
+                title="Restore pre-seeded default dataset"
+                className="min-h-[48px] min-w-[48px] rounded-xl bg-[#F8F7F2] hover:bg-[#EFECE3] border border-[#D8D3C4] text-[#4B5563] hover:text-[#1F2937] flex items-center justify-center cursor-pointer"
+              >
+                <RotateCcw className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </section>
+
+        {loading ? (
+          <div className="rounded-2xl bg-white border border-[#E5E2D9] p-12 text-center text-sm font-semibold text-[#4B5563]">
+            Loading DhanyaTrack seasonal yield analytics...
+          </div>
+        ) : (
+          <>
+            {/* 4-Card KPI Strip */}
+            <KpiStrip metrics={metrics} />
+
+            {/* Side-by-Side Interactive Charts */}
+            <ChartsSection filteredHarvests={filteredHarvests} plots={plots} />
+
+            {/* Land Master Comparison Cards with SVG Paddy Growth Meters */}
+            <LandComparisonGrid
+              plotStats={metrics.plotStats}
+              onAddPlot={() => {
+                setEditingPlot(null);
+                setPlotModalOpen(true);
+              }}
+              onEditPlot={(plot) => {
+                setEditingPlot(plot);
+                setPlotModalOpen(true);
+              }}
+              onDeletePlot={handleDeletePlot}
+            />
+
+            {/* Filterable, Searchable Harvest History Ledger & Export */}
+            <HarvestLedger
+              harvests={filteredHarvests}
+              onEditHarvest={(row) => {
+                setEditingHarvest(row);
+                setHarvestModalOpen(true);
+              }}
+              onDeleteHarvest={handleDeleteHarvest}
+            />
+          </>
+        )}
+      </div>
+
+      {/* Modals */}
+      <HarvestModal
+        isOpen={harvestModalOpen}
+        onClose={() => {
+          setHarvestModalOpen(false);
+          setEditingHarvest(null);
+        }}
+        onSubmit={handleSaveHarvest}
+        plots={plots}
+        initialData={editingHarvest}
+      />
+
+      <PlotModal
+        isOpen={plotModalOpen}
+        onClose={() => {
+          setPlotModalOpen(false);
+          setEditingPlot(null);
+        }}
+        onSubmit={handleSavePlot}
+        initialData={editingPlot}
+      />
+
+      {/* Harvest Entry Celebration Micro-Interaction */}
+      <HarvestCelebration
+        event={celebrationEvent}
+        onDone={() => setCelebrationEvent(null)}
+      />
+    </div>
+  );
+}

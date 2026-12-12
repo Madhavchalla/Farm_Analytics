@@ -1,0 +1,301 @@
+import express from 'express';
+import cors from 'cors';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { initDatabase, computeAreaInAcres, seedInitialData } from './db.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+export function createApp(dbPath) {
+  const app = express();
+  const db = initDatabase(dbPath);
+
+  app.use(cors());
+  app.use(express.json());
+
+  app.get('/api/health', (_req, res) => {
+    const plotCount = db.prepare('SELECT COUNT(*) AS count FROM plots').get().count;
+    const harvestCount = db.prepare('SELECT COUNT(*) AS count FROM harvests').get().count;
+    res.json({ ok: true, database: 'sqlite', plots: plotCount, harvests: harvestCount });
+  });
+
+  // --- PLOTS CRUD ---
+  app.get('/api/plots', (_req, res) => {
+    const plots = db.prepare('SELECT * FROM plots ORDER BY id ASC').all();
+    res.json(plots);
+  });
+
+  app.post('/api/plots', (req, res) => {
+    try {
+      const { name, village, rawArea, areaUnit, soilType, irrigationSource, notes } = req.body;
+      if (!name || !String(name).trim()) {
+        return res.status(400).json({ error: 'Plot name is required' });
+      }
+      if (areaUnit !== 'Acres' && areaUnit !== 'Cents') {
+        return res.status(400).json({ error: 'areaUnit must be Acres or Cents' });
+      }
+      const areaInAcres = computeAreaInAcres(rawArea, areaUnit);
+
+      const stmt = db.prepare(`
+        INSERT INTO plots (name, village, rawArea, areaUnit, areaInAcres, soilType, irrigationSource, notes)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      const info = stmt.run(
+        String(name).trim(),
+        String(village || name).trim(),
+        Number(rawArea),
+        areaUnit,
+        areaInAcres,
+        String(soilType || 'Alluvial Clay Loam').trim(),
+        String(irrigationSource || 'Canal Irrigation').trim(),
+        String(notes || '').trim()
+      );
+      const created = db.prepare('SELECT * FROM plots WHERE id = ?').get(Number(info.lastInsertRowid));
+      res.status(201).json(created);
+    } catch (err) {
+      if (String(err.message).includes('UNIQUE')) {
+        return res.status(409).json({ error: 'A plot with that name already exists' });
+      }
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  app.put('/api/plots/:id', (req, res) => {
+    try {
+      const id = Number(req.params.id);
+      const existing = db.prepare('SELECT * FROM plots WHERE id = ?').get(id);
+      if (!existing) {
+        return res.status(404).json({ error: 'Plot not found' });
+      }
+
+      const name = req.body.name !== undefined ? String(req.body.name).trim() : existing.name;
+      const village = req.body.village !== undefined ? String(req.body.village).trim() : existing.village;
+      const rawArea = req.body.rawArea !== undefined ? Number(req.body.rawArea) : existing.rawArea;
+      const areaUnit = req.body.areaUnit !== undefined ? req.body.areaUnit : existing.areaUnit;
+      if (!name) return res.status(400).json({ error: 'Plot name cannot be empty' });
+      if (areaUnit !== 'Acres' && areaUnit !== 'Cents') {
+        return res.status(400).json({ error: 'areaUnit must be Acres or Cents' });
+      }
+      const areaInAcres = computeAreaInAcres(rawArea, areaUnit);
+
+      db.prepare(`
+        UPDATE plots
+        SET name = ?, village = ?, rawArea = ?, areaUnit = ?, areaInAcres = ?,
+            soilType = ?, irrigationSource = ?, notes = ?, updatedAt = datetime('now')
+        WHERE id = ?
+      `).run(
+        name,
+        village,
+        rawArea,
+        areaUnit,
+        areaInAcres,
+        req.body.soilType !== undefined ? String(req.body.soilType).trim() : existing.soilType,
+        req.body.irrigationSource !== undefined ? String(req.body.irrigationSource).trim() : existing.irrigationSource,
+        req.body.notes !== undefined ? String(req.body.notes).trim() : existing.notes,
+        id
+      );
+
+      const updated = db.prepare('SELECT * FROM plots WHERE id = ?').get(id);
+      res.json(updated);
+    } catch (err) {
+      if (String(err.message).includes('UNIQUE')) {
+        return res.status(409).json({ error: 'A plot with that name already exists' });
+      }
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  app.delete('/api/plots/:id', (req, res) => {
+    const id = Number(req.params.id);
+    const info = db.prepare('DELETE FROM plots WHERE id = ?').run(id);
+    if (info.changes === 0) {
+      return res.status(404).json({ error: 'Plot not found' });
+    }
+    res.json({ deleted: true, id });
+  });
+
+  // --- HARVESTS CRUD ---
+  app.get('/api/harvests', (req, res) => {
+    const { year, season, plotId } = req.query;
+    const clauses = [];
+    const params = [];
+
+    if (year && year !== 'All') {
+      clauses.push('h.year = ?');
+      params.push(Number(year));
+    }
+    if (season && season !== 'All') {
+      clauses.push('h.season = ?');
+      params.push(String(season));
+    }
+    if (plotId && plotId !== 'All') {
+      clauses.push('h.plotId = ?');
+      params.push(Number(plotId));
+    }
+
+    const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+    const rows = db.prepare(`
+      SELECT h.*, p.name AS plotName, p.village AS plotVillage, p.rawArea, p.areaUnit, p.areaInAcres
+      FROM harvests h
+      JOIN plots p ON p.id = h.plotId
+      ${where}
+      ORDER BY h.year DESC, CASE WHEN h.season = 'Dalva' THEN 0 ELSE 1 END ASC, h.id DESC
+    `).all(...params);
+
+    res.json(rows);
+  });
+
+  app.post('/api/harvests', (req, res) => {
+    try {
+      const { plotId, year, season, cropVariety, yieldAmount, yieldUnit, inputCost, sellingPrice, notes } = req.body;
+      const plot = db.prepare('SELECT * FROM plots WHERE id = ?').get(Number(plotId));
+      if (!plot) {
+        return res.status(400).json({ error: 'Valid plotId is required' });
+      }
+      const parsedYear = Number(year);
+      if (!Number.isInteger(parsedYear) || parsedYear < 2000 || parsedYear > 2100) {
+        return res.status(400).json({ error: 'Valid year (2000-2100) is required' });
+      }
+      if (season !== 'Sarva' && season !== 'Dalva') {
+        return res.status(400).json({ error: 'Season must be Sarva or Dalva' });
+      }
+      if (yieldUnit !== 'Bags (75kg)' && yieldUnit !== 'Quintals') {
+        return res.status(400).json({ error: 'yieldUnit must be Bags (75kg) or Quintals' });
+      }
+      const yAmt = Number(yieldAmount);
+      const cost = Number(inputCost);
+      const price = Number(sellingPrice);
+      if (!Number.isFinite(yAmt) || yAmt <= 0) {
+        return res.status(400).json({ error: 'Total yield must be greater than 0' });
+      }
+      if (!Number.isFinite(cost) || cost < 0 || !Number.isFinite(price) || price < 0) {
+        return res.status(400).json({ error: 'Costs and prices must be non-negative numbers' });
+      }
+      if (!cropVariety || !String(cropVariety).trim()) {
+        return res.status(400).json({ error: 'Crop/Variety is required' });
+      }
+
+      const info = db.prepare(`
+        INSERT INTO harvests (plotId, year, season, cropVariety, yieldAmount, yieldUnit, inputCost, sellingPrice, notes)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        plot.id,
+        parsedYear,
+        season,
+        String(cropVariety).trim(),
+        yAmt,
+        yieldUnit,
+        cost,
+        price,
+        String(notes || '').trim()
+      );
+
+      const created = db.prepare(`
+        SELECT h.*, p.name AS plotName, p.village AS plotVillage, p.rawArea, p.areaUnit, p.areaInAcres
+        FROM harvests h
+        JOIN plots p ON p.id = h.plotId
+        WHERE h.id = ?
+      `).get(Number(info.lastInsertRowid));
+      res.status(201).json(created);
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  app.put('/api/harvests/:id', (req, res) => {
+    try {
+      const id = Number(req.params.id);
+      const existing = db.prepare('SELECT * FROM harvests WHERE id = ?').get(id);
+      if (!existing) {
+        return res.status(404).json({ error: 'Harvest record not found' });
+      }
+
+      const plotId = req.body.plotId !== undefined ? Number(req.body.plotId) : existing.plotId;
+      const plot = db.prepare('SELECT * FROM plots WHERE id = ?').get(plotId);
+      if (!plot) {
+        return res.status(400).json({ error: 'Valid plotId is required' });
+      }
+
+      const year = req.body.year !== undefined ? Number(req.body.year) : existing.year;
+      const season = req.body.season !== undefined ? req.body.season : existing.season;
+      const cropVariety = req.body.cropVariety !== undefined ? String(req.body.cropVariety).trim() : existing.cropVariety;
+      const yieldAmount = req.body.yieldAmount !== undefined ? Number(req.body.yieldAmount) : existing.yieldAmount;
+      const yieldUnit = req.body.yieldUnit !== undefined ? req.body.yieldUnit : existing.yieldUnit;
+      const inputCost = req.body.inputCost !== undefined ? Number(req.body.inputCost) : existing.inputCost;
+      const sellingPrice = req.body.sellingPrice !== undefined ? Number(req.body.sellingPrice) : existing.sellingPrice;
+      const notes = req.body.notes !== undefined ? String(req.body.notes).trim() : existing.notes;
+
+      if (season !== 'Sarva' && season !== 'Dalva') {
+        return res.status(400).json({ error: 'Season must be Sarva or Dalva' });
+      }
+      if (yieldUnit !== 'Bags (75kg)' && yieldUnit !== 'Quintals') {
+        return res.status(400).json({ error: 'yieldUnit must be Bags (75kg) or Quintals' });
+      }
+      if (!Number.isFinite(yieldAmount) || yieldAmount <= 0) {
+        return res.status(400).json({ error: 'Total yield must be greater than 0' });
+      }
+
+      db.prepare(`
+        UPDATE harvests
+        SET plotId = ?, year = ?, season = ?, cropVariety = ?, yieldAmount = ?, yieldUnit = ?,
+            inputCost = ?, sellingPrice = ?, notes = ?, updatedAt = datetime('now')
+        WHERE id = ?
+      `).run(plotId, year, season, cropVariety, yieldAmount, yieldUnit, inputCost, sellingPrice, notes, id);
+
+      const updated = db.prepare(`
+        SELECT h.*, p.name AS plotName, p.village AS plotVillage, p.rawArea, p.areaUnit, p.areaInAcres
+        FROM harvests h
+        JOIN plots p ON p.id = h.plotId
+        WHERE h.id = ?
+      `).get(id);
+      res.json(updated);
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  app.delete('/api/harvests/:id', (req, res) => {
+    const id = Number(req.params.id);
+    const info = db.prepare('DELETE FROM harvests WHERE id = ?').run(id);
+    if (info.changes === 0) {
+      return res.status(404).json({ error: 'Harvest record not found' });
+    }
+    res.json({ deleted: true, id });
+  });
+
+  // Reset to pre-seeded defaults endpoint (helpful for demoing)
+  app.post('/api/reset-demo', (_req, res) => {
+    db.exec('DELETE FROM harvests; DELETE FROM plots;');
+    seedInitialData(db);
+    const plots = db.prepare('SELECT * FROM plots ORDER BY id ASC').all();
+    const harvests = db.prepare(`
+      SELECT h.*, p.name AS plotName, p.village AS plotVillage, p.rawArea, p.areaUnit, p.areaInAcres
+      FROM harvests h
+      JOIN plots p ON p.id = h.plotId
+      ORDER BY h.year DESC, CASE WHEN h.season = 'Dalva' THEN 0 ELSE 1 END ASC, h.id DESC
+    `).all();
+    res.json({ plots, harvests });
+  });
+
+  // Serve built frontend in production if dist/ exists
+  const distDir = path.resolve(__dirname, '../dist');
+  if (fs.existsSync(distDir)) {
+    app.use(express.static(distDir));
+    app.get('*', (req, res, next) => {
+      if (req.path.startsWith('/api')) return next();
+      res.sendFile(path.join(distDir, 'index.html'));
+    });
+  }
+
+  return { app, db };
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
+  const port = Number(process.env.PORT || 5000);
+  const { app } = createApp();
+  app.listen(port, () => {
+    console.log(`DhanyaTrack backend listening on http://localhost:${port}`);
+  });
+}
